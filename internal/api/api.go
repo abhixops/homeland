@@ -16,6 +16,7 @@ import (
 	"github.com/abhixops/homeland/internal/health"
 	"github.com/abhixops/homeland/internal/icons"
 	"github.com/abhixops/homeland/internal/metrics"
+	"github.com/abhixops/homeland/internal/sitewatcher"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -49,6 +50,7 @@ func NewHandler(
 	mc *metrics.Collector,
 	templateDir string,
 ) *Handler {
+	external := sitewatcher.New()
 	// Define template functions available in HTML templates
 	funcMap := template.FuncMap{
 		"lower":     strings.ToLower,
@@ -70,6 +72,7 @@ func NewHandler(
 			return fmt.Sprintf(format, args...)
 		},
 		"healthTitle": healthTitle,
+		"sitewatcher": func(binding *config.SiteWatcher) string { return external.Get(binding.StatusPage, binding.Domain) },
 		"roundFloat": func(f float64, places int) float64 {
 			pow := math.Pow(10, float64(places))
 			return math.Round(f*pow) / pow
