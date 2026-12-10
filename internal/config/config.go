@@ -75,8 +75,15 @@ type Group struct {
 	Apps []App  `yaml:"apps"`
 }
 
+// SiteWatcher binds an app to an exact domain on a public status page.
+type SiteWatcher struct {
+	StatusPage string `yaml:"status_page"`
+	Domain     string `yaml:"domain"`
+}
+
 // App represents a single application entry.
 type App struct {
+	SiteWatcher *SiteWatcher `yaml:"sitewatcher,omitempty"`
 	Name        string       `yaml:"name"`
 	URL         string       `yaml:"url"`
 	Icon        string       `yaml:"icon"`

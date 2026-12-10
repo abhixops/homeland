@@ -165,3 +165,38 @@ NOTE: User authentication is disabled by default, and the application ships with
 ## 📝 License
 
 MIT
+
+### Optional external website observations
+
+A YAML app can display SiteWatcher results alongside its existing local health
+check. This is a read-only public status-page integration; it does not change
+health dots, service totals, history or alerts.
+
+```yaml
+groups:
+  - name: Websites
+    apps:
+      - name: Example
+        url: https://example.com
+        sitewatcher:
+          status_page: https://monitoring.kurkov.dev/demo
+          domain: example.com # exact domains[].domain from your public page
+```
+
+Use your own public status-page URL and a domain published on that page. The demo
+URL illustrates the format; it does not monitor `example.com`. No owner URL,
+credentials or query token is supported. Only public HTTPS destinations on port
+443 are accepted. Redirects and private/reserved destinations are rejected.
+
+Homeland reads `<status_page>/data?days=1` with a five-second timeout, a 2 MiB
+response limit and a one-minute cache (including failures). Each card shows the
+matching domain's `current_state` independently of the percentage. `paused` and
+`no_recent_data` remain separate states; errors, missing domains, malformed data
+or a response window older than five minutes show **External: no data**. Previous
+cached results are discarded after a failed refresh. No website outage is inferred
+from a fetch failure or from the historical `latest_availability` field.
+
+The percentage describes successful saved HTTP observations during the last day,
+not a time-based SLA. The saved count includes unknown observations; a day with
+only unknown results has no percentage. Nothing is fetched when the optional
+binding is absent. External observations appear on app cards, not search results.

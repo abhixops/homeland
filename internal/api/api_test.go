@@ -197,3 +197,26 @@ func TestHealthTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionalSiteWatcherCardIsSeparateFromInternalHealth(t *testing.T) {
+	app, path, h := newTestAppWithHandler(t)
+	cfg := testConfig + `        sitewatcher:
+          status_page: http://127.0.0.1/private
+          domain: example.com
+`
+	if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.ConfigMgr.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"/", "/partial/grid"} {
+		code, body := get(t, app, "GET", route)
+		if code != 200 || !strings.Contains(body, "External: no data") || !strings.Contains(body, "Status unknown") {
+			t.Fatalf("missing independent statuses: %s", body)
+		}
+	}
+	if len(h.HealthChecker.GetAll()) != 0 {
+		t.Fatal("external view changed local health")
+	}
+}

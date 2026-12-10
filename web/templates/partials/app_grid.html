@@ -62,6 +62,10 @@
                     title="{{healthTitle $health}}"></span>
             </div>
 
+            {{if $app.SiteWatcher}}
+            <p class="mt-3 text-xs text-surface-500 dark:text-surface-400">{{sitewatcher $app.SiteWatcher}}</p>
+            {{end}}
+
             <!-- Uptime history: one bar per recent check, oldest on the left.
                  Hidden unless settings.health_check.show_history is true. -->
             {{if and $.ShowHistory $health.History}}
