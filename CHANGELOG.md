@@ -6,7 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## [Unreleased]
+## [v2.1.5] 26-12-2026
+### Fixed
+- One-character bookmark names no longer blank the whole page.
+- Negative health-check `interval`/`timeout` values are rejected with an error
+  instead of crashing the server.
+- The container no longer turns "unhealthy" when auth is enabled or the port is
+  changed; the Docker health check uses a new unauthenticated `GET /healthz`.
+- Published Docker images report their release version instead of `dev`.
+- Hot reload on Linux now notices editors that replace the config file on save.
+- Search is available on small screens.
+
+## [v2.1.4]
 ### Added
 - Health tooltip on each app showing latency, last error, and recent uptime %.
 - Optional uptime history bar on each app card (last 30 checks, kept in memory);

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -170,11 +171,24 @@ func main() {
 
 	// ── Start Server ──
 	addr := fmt.Sprintf("0.0.0.0:%d", cfg.Settings.Port)
+	if err := writePortFile(os.Getenv("HOMELAND_PORT_FILE"), cfg.Settings.Port); err != nil {
+		log.Printf("warning: container health check may use the wrong port: %v", err)
+	}
 	log.Printf("🚀 Homeland ready in %v — listening on %s", time.Since(start).Round(time.Millisecond), addr)
 
 	if err := app.Listen(addr); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
+}
+
+// writePortFile records the listening port for the Docker health check. The
+// config file can't be used for that, since port changes need a restart.
+// An empty path disables it.
+func writePortFile(path string, port int) error {
+	if path == "" {
+		return nil
+	}
+	return os.WriteFile(path, []byte(strconv.Itoa(port)), 0o600)
 }
 
 // checkTargets returns every app that should be health-checked: YAML apps

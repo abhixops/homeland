@@ -10,6 +10,10 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
+// HealthzPath is the liveness probe endpoint. It is reachable without a login
+// so container health checks keep working when auth is enabled.
+const HealthzPath = "/healthz"
+
 // Config holds the authentication configuration.
 type Config struct {
 	Username string
@@ -27,9 +31,9 @@ func Middleware(getConfig func() Config) fiber.Handler {
 			return c.Next()
 		}
 
-		// Skip auth for static assets (icons, CSS, JS)
+		// Skip auth for the liveness probe and static assets (icons, CSS, JS)
 		path := c.Path()
-		if strings.HasPrefix(path, "/static/") {
+		if path == HealthzPath || strings.HasPrefix(path, "/static/") {
 			return c.Next()
 		}
 
