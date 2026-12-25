@@ -77,3 +77,19 @@ func TestMiddlewareReadsLiveConfig(t *testing.T) {
 		t.Fatalf("auth enabled, good creds: got %d, want 200", got)
 	}
 }
+
+func TestMiddlewareExemptsOnlyHealthz(t *testing.T) {
+	app := fiber.New()
+	app.Use(Middleware(func() Config { return Config{Enabled: true, Username: "admin", Password: "secret"} }))
+	app.Use(func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+
+	for path, want := range map[string]int{"/healthz": 200, "/": 401, "/healthz/x": 401, "/healthzx": 401, "/api/health": 401} {
+		resp, err := app.Test(httptest.NewRequest(fiber.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != want {
+			t.Errorf("%s = %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+}

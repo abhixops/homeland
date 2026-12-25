@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -264,4 +265,76 @@ func TestStopWatch(t *testing.T) {
 	// StopWatch should not panic even when called twice.
 	mgr.StopWatch()
 	mgr.StopWatch()
+}
+
+// Many editors save by writing a temp file and renaming it over the original.
+// Every such save must be noticed, not just the first.
+func TestWatch_SurvivesFileReplacement(t *testing.T) {
+	p := writeTempConfig(t, validYAML)
+	mgr, err := NewManager(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan *Config, 10)
+	if err := mgr.Watch(func(cfg *Config) { changed <- cfg }); err != nil {
+		t.Fatalf("Watch error: %v", err)
+	}
+	defer mgr.StopWatch()
+
+	for _, title := range []string{"First", "Second", "Third"} {
+		tmp := p + ".tmp"
+		if err := os.WriteFile(tmp, []byte("settings: {title: "+title+"}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, p); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case cfg := <-changed:
+			if cfg.Settings.Title != title {
+				t.Fatalf("title = %q; want %q", cfg.Settings.Title, title)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("replacement %q was not detected", title)
+		}
+	}
+}
+
+func TestWatch_IgnoresOtherFiles(t *testing.T) {
+	p := writeTempConfig(t, validYAML)
+	mgr, err := NewManager(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan *Config, 1)
+	if err := mgr.Watch(func(cfg *Config) { changed <- cfg }); err != nil {
+		t.Fatalf("Watch error: %v", err)
+	}
+	defer mgr.StopWatch()
+
+	if err := os.WriteFile(filepath.Join(filepath.Dir(p), "other.yaml"), []byte("x: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changed:
+		t.Fatal("reloaded for an unrelated file")
+	case <-time.After(time.Second):
+	}
+}
+
+// ─── Validation ──────────────────────────────────────────────────
+
+func TestLoad_RejectsNegativeHealthCheckValues(t *testing.T) {
+	for _, field := range []string{"interval", "timeout"} {
+		t.Run(field, func(t *testing.T) {
+			p := writeTempConfig(t, "settings: {health_check: {"+field+": -1}}\n")
+			_, err := Load(p)
+			if err == nil {
+				t.Fatal("expected an error for a negative value")
+			}
+			if !strings.Contains(err.Error(), "health_check."+field) {
+				t.Errorf("error %q does not name the setting", err)
+			}
+		})
+	}
 }

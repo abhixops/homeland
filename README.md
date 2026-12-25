@@ -127,6 +127,7 @@ services:
 | GET    | `/api/docker/discover`| Trigger Docker discovery |
 | GET    | `/api/metrics`        | System metrics           |
 | GET    | `/api/version`        | Build version            |
+| GET    | `/healthz`            | Liveness probe (no auth) |
 
 ---
 

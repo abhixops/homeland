@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -117,6 +118,9 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("config: parse %s: %w", path, err)
 	}
 	applyDefaults(&cfg)
+	if err := validate(&cfg); err != nil {
+		return nil, fmt.Errorf("config: %s: %w", path, err)
+	}
 	markYAMLSource(&cfg)
 	return &cfg, nil
 }
@@ -172,9 +176,16 @@ func (m *Manager) Watch(onChange func(*Config)) error {
 	if err != nil {
 		return fmt.Errorf("config: create watcher: %w", err)
 	}
-	if err := w.Add(m.filePath); err != nil {
-		w.Close()
-		return fmt.Errorf("config: watch %s: %w", m.filePath, err)
+	// Watch the directory, because editors often save by replacing the file and
+	// a watch on the file itself is lost with the old copy. Also watch the file,
+	// because writes to a single-file Docker bind mount are not reported on the
+	// directory.
+	configFile := filepath.Clean(m.filePath)
+	for _, path := range []string{filepath.Dir(configFile), configFile} {
+		if err := w.Add(path); err != nil {
+			w.Close()
+			return fmt.Errorf("config: watch %s: %w", path, err)
+		}
 	}
 	m.watcher = w
 	m.stopOnce = sync.Once{} // reset for a fresh watcher
@@ -186,6 +197,9 @@ func (m *Manager) Watch(onChange func(*Config)) error {
 			case event, ok := <-w.Events:
 				if !ok {
 					return
+				}
+				if filepath.Clean(event.Name) != configFile {
+					continue
 				}
 				if event.Op&(fsnotify.Write|fsnotify.Create) != 0 {
 					// Debounce: reset timer on each event, only fire after 500ms of quiet
@@ -261,6 +275,19 @@ func applyDefaults(cfg *Config) {
 	if cfg.Settings.HealthCheck.Timeout == 0 {
 		cfg.Settings.HealthCheck.Timeout = 5
 	}
+}
+
+// validate rejects settings the app cannot run with. It runs after
+// applyDefaults, so zero values have already been filled in.
+func validate(cfg *Config) error {
+	hc := cfg.Settings.HealthCheck
+	if hc.Interval < 0 {
+		return fmt.Errorf("settings.health_check.interval must be positive, got %d", hc.Interval)
+	}
+	if hc.Timeout < 0 {
+		return fmt.Errorf("settings.health_check.timeout must be positive, got %d", hc.Timeout)
+	}
+	return nil
 }
 
 // markYAMLSource sets Source="yaml" on every app.

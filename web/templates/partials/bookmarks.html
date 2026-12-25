@@ -28,12 +28,10 @@
                     <img src="{{index $.BookmarkIconMap $bm.Name}}"
                          alt=""
                          class="h-4 w-4 object-contain"
-                         onerror="this.onerror=null;this.parentElement.innerHTML='<span class=\'text-[10px] font-bold text-surface-500 dark:text-surface-400\'>{{if $bm.Abbr}}{{$bm.Abbr}}{{else}}{{slice $bm.Name 0 2}}{{end}}</span>'"
+                         onerror="this.onerror=null;this.parentElement.innerHTML='<span class=\'text-[10px] font-bold text-surface-500 dark:text-surface-400\'>{{bookmarkLabel $bm}}</span>'"
                          loading="lazy">
-                    {{else if $bm.Abbr}}
-                    <span class="text-[10px] font-bold text-homeland-500">{{$bm.Abbr}}</span>
                     {{else}}
-                    <span class="text-[10px] font-bold text-homeland-500">{{slice $bm.Name 0 2}}</span>
+                    <span class="text-[10px] font-bold text-homeland-500">{{bookmarkLabel $bm}}</span>
                     {{end}}
                 </div>
 

@@ -42,9 +42,12 @@ RUN mkdir -p web/static/icons && chown -R homeland:homeland /app
 
 USER homeland
 
+# The app writes its port here so the health check follows settings.port
+ENV HOMELAND_PORT_FILE=/tmp/homeland.port
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD wget -q --spider http://localhost:3000/ || exit 1
+    CMD wget -q --spider "http://127.0.0.1:$(cat "$HOMELAND_PORT_FILE" 2>/dev/null || echo 3000)/healthz" || exit 1
 
 ENTRYPOINT ["./homeland"]

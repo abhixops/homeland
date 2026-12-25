@@ -197,3 +197,66 @@ func TestHealthTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestShortBookmarkNamesRender(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := testConfig + `
+bookmarks:
+  - name: Social
+    bookmarks:
+      - {name: X, url: "https://x.com"}
+      - {name: "日本語", url: "https://example.com"}
+      - {url: "https://unnamed.example"}
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatalf("reload status = %d: %s", status, body)
+	}
+	_, body := get(t, app, fiber.MethodGet, "/")
+	for _, want := range []string{"Test Lab", "https://x.com", ">日本</span>", "https://unnamed.example"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page missing %q", want)
+		}
+	}
+}
+
+func TestBookmarkLabel(t *testing.T) {
+	tests := []struct {
+		want string
+		in   config.Bookmark
+	}{
+		{"GH", config.Bookmark{Name: "GitHub", Abbr: "GH"}},
+		{"Gi", config.Bookmark{Name: "GitHub"}},
+		{"X", config.Bookmark{Name: "X"}},
+		{"日本", config.Bookmark{Name: "日本語"}},
+		{"", config.Bookmark{}},
+	}
+	for _, tt := range tests {
+		if got := bookmarkLabel(tt.in); got != tt.want {
+			t.Errorf("bookmarkLabel(%+v) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestHealthz(t *testing.T) {
+	app, _ := newTestApp(t)
+	if status, body := get(t, app, fiber.MethodGet, "/healthz"); status != 200 || body != "ok" {
+		t.Fatalf("got %d %q, want 200 \"ok\"", status, body)
+	}
+}
+
+// The search box used to be wrapped in "hidden sm:block", so phones had none.
+func TestSearchIsNotHiddenOnSmallScreens(t *testing.T) {
+	app, _ := newTestApp(t)
+	_, body := get(t, app, fiber.MethodGet, "/")
+	before, _, ok := strings.Cut(body, `id="search-input"`)
+	if !ok {
+		t.Fatal("search input missing")
+	}
+	wrapper := before[strings.LastIndex(before, "<div"):]
+	if strings.Contains(wrapper, "hidden") {
+		t.Fatalf("search box is hidden: %s", wrapper)
+	}
+}

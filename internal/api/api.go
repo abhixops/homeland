@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/abhixops/homeland/internal/auth"
 	"github.com/abhixops/homeland/internal/config"
 	dockerpkg "github.com/abhixops/homeland/internal/docker"
 	"github.com/abhixops/homeland/internal/health"
@@ -69,7 +70,8 @@ func NewHandler(
 		"printf": func(format string, args ...interface{}) string {
 			return fmt.Sprintf(format, args...)
 		},
-		"healthTitle": healthTitle,
+		"healthTitle":   healthTitle,
+		"bookmarkLabel": bookmarkLabel,
 		"roundFloat": func(f float64, places int) float64 {
 			pow := math.Pow(10, float64(places))
 			return math.Round(f*pow) / pow
@@ -104,6 +106,9 @@ func NewHandler(
 
 // RegisterRoutes sets up all API and page routes on the Fiber app.
 func (h *Handler) RegisterRoutes(app *fiber.App) {
+	// Liveness probe for Docker and other monitors; needs no login
+	app.Get(auth.HealthzPath, h.handleHealthz)
+
 	// Page routes (HTMX HTML)
 	app.Get("/", h.handleIndex)
 	app.Get("/partial/grid", h.handlePartialGrid)
@@ -122,6 +127,12 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	api.Get("/docker/discover", h.handleAPIDockerDiscover)
 	api.Get("/metrics", h.handleAPIMetrics)
 	api.Get("/version", h.handleAPIVersion)
+}
+
+// handleHealthz reports that the server is up. It exposes no other data,
+// because it is reachable without a login.
+func (h *Handler) handleHealthz(c *fiber.Ctx) error {
+	return c.SendString("ok")
 }
 
 // ──── Page Handlers ────
@@ -318,6 +329,16 @@ func (h *Handler) bookmarkIcons(cfg *config.Config) map[string]string {
 		}
 	}
 	return icons
+}
+
+// bookmarkLabel is the short text shown when a bookmark has no icon: its
+// abbreviation, or else up to the first two characters of its name.
+func bookmarkLabel(b config.Bookmark) string {
+	if b.Abbr != "" {
+		return b.Abbr
+	}
+	r := []rune(b.Name)
+	return string(r[:min(2, len(r))])
 }
 
 // healthTitle is the hover text for an app's status dot, e.g.
