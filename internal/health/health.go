@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +28,9 @@ const (
 
 // HistorySize is the number of recent check outcomes kept per app.
 const HistorySize = 30
+
+// inactiveRetention is how long the record of an unlisted app is kept.
+const inactiveRetention = 7 * 24 * time.Hour
 
 // Result holds the health check result for a single app.
 type Result struct {
@@ -54,24 +59,42 @@ func (r Result) UptimePercent() float64 {
 	return float64(up) * 100 / float64(len(r.History))
 }
 
-// TransitionFunc is called when an app flips between up and down.
+// record is everything remembered about one app.
+type record struct {
+	// Confirmed is the state alerts are based on. It becomes up on the first
+	// successful check, and down only after enough failures in a row. It stays
+	// empty for an app that has never been up, which therefore never alerts.
+	Confirmed Status `json:"confirmed,omitempty"`
+	Result    Result `json:"result"`
+	// Failures counts failed checks since the last successful one.
+	Failures int `json:"failures,omitempty"`
+	// active is false for apps not currently listed. Their record is kept for
+	// a while so history survives a container being recreated or Docker being
+	// slow to start.
+	active bool
+}
+
+// TransitionFunc is called when an app is confirmed down (after the failure
+// threshold is reached) and when it recovers from that.
 type TransitionFunc func(app config.App, previous, current Result)
 
 // Checker runs periodic health checks against configured endpoints.
 type Checker struct {
-	httpClient   *http.Client
-	cancel       context.CancelFunc
-	onTransition TransitionFunc
-	results      map[string]Result
-	interval     time.Duration
-	timeout      time.Duration
-	mu           sync.RWMutex // guards results
-	runMu        sync.Mutex   // guards cancel, interval, timeout, httpClient, onTransition
+	httpClient       *http.Client
+	cancel           context.CancelFunc
+	onTransition     TransitionFunc
+	records          map[string]*record
+	interval         time.Duration
+	timeout          time.Duration
+	failureThreshold int
+	mu               sync.RWMutex // guards records
+	runMu            sync.Mutex   // guards everything above except records
+	saveMu           sync.Mutex   // serializes SaveState
 }
 
 // NewChecker creates a health checker with the given interval and timeout (in seconds).
 func NewChecker(intervalSec, timeoutSec int) *Checker {
-	c := &Checker{results: make(map[string]Result)}
+	c := &Checker{records: make(map[string]*record)}
 	c.Configure(intervalSec, timeoutSec)
 	return c
 }
@@ -83,8 +106,22 @@ func (c *Checker) Configure(intervalSec, timeoutSec int) {
 	defer c.runMu.Unlock()
 	c.interval = time.Duration(intervalSec) * time.Second
 	c.timeout = time.Duration(timeoutSec) * time.Second
-	c.httpClient = &http.Client{
-		Timeout: c.timeout,
+	c.httpClient = newHTTPClient(c.timeout, http.DefaultTransport)
+}
+
+// SetFailureThreshold sets how many checks in a row must fail before the
+// transition callback reports an app as down. It takes effect on the next
+// call to Start.
+func (c *Checker) SetFailureThreshold(n int) {
+	c.runMu.Lock()
+	defer c.runMu.Unlock()
+	c.failureThreshold = n
+}
+
+func newHTTPClient(timeout time.Duration, transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
 		// Don't follow redirects — we just need to know if the service responds
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -100,8 +137,8 @@ func (c *Checker) OnTransition(fn TransitionFunc) {
 }
 
 // Start (re)starts health check goroutines for the given apps, cancelling any
-// checks already running. Apps without a health check are skipped, and stored
-// results for apps no longer in the list are dropped.
+// checks already running. Apps without a health check are skipped unless their
+// container is stopped, and apps no longer in the list stop being reported.
 func (c *Checker) Start(apps []config.App) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
@@ -113,22 +150,33 @@ func (c *Checker) Start(apps []config.App) {
 	c.cancel = cancel
 
 	keep := make(map[string]bool, len(apps))
-	r := runner{client: c.httpClient, interval: c.interval, timeout: c.timeout, onTransition: c.onTransition}
+	checked := make([]config.App, 0, len(apps))
 	for _, app := range apps {
-		if app.HealthCheck == nil {
-			continue
+		if app.HealthCheck != nil || app.ContainerStopped() {
+			keep[app.Name] = true
+			checked = append(checked, app)
 		}
-		keep[app.Name] = true
-		go c.runCheck(ctx, r, app)
 	}
 
 	c.mu.Lock()
-	for name := range c.results {
-		if !keep[name] {
-			delete(c.results, name)
+	for name, rec := range c.records {
+		rec.active = keep[name]
+		if !rec.active && time.Since(rec.Result.CheckedAt) > inactiveRetention {
+			delete(c.records, name)
 		}
 	}
 	c.mu.Unlock()
+
+	r := runner{
+		client:           c.httpClient,
+		interval:         c.interval,
+		timeout:          c.timeout,
+		onTransition:     c.onTransition,
+		failureThreshold: c.failureThreshold,
+	}
+	for _, app := range checked {
+		go c.runCheck(ctx, r, app)
+	}
 
 	log.Printf("[health] started health checks for %d apps", len(keep))
 }
@@ -146,8 +194,8 @@ func (c *Checker) Stop() {
 func (c *Checker) GetStatus(appName string) Result {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if r, ok := c.results[appName]; ok {
-		return r.clone()
+	if rec, ok := c.records[appName]; ok && rec.active {
+		return rec.Result.clone()
 	}
 	return Result{AppName: appName, Status: StatusUnknown}
 }
@@ -156,9 +204,11 @@ func (c *Checker) GetStatus(appName string) Result {
 func (c *Checker) GetAll() []Result {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	results := make([]Result, 0, len(c.results))
-	for _, r := range c.results {
-		results = append(results, r.clone())
+	results := make([]Result, 0, len(c.records))
+	for _, rec := range c.records {
+		if rec.active {
+			results = append(results, rec.Result.clone())
+		}
 	}
 	return results
 }
@@ -171,10 +221,11 @@ func (r Result) clone() Result {
 // runner holds the settings captured when a round of checks is started, so
 // a later Configure call never races with checks already in flight.
 type runner struct {
-	client       *http.Client
-	onTransition TransitionFunc
-	interval     time.Duration
-	timeout      time.Duration
+	client           *http.Client
+	onTransition     TransitionFunc
+	interval         time.Duration
+	timeout          time.Duration
+	failureThreshold int
 }
 
 // runCheck periodically checks a single app's health.
@@ -201,19 +252,16 @@ func (c *Checker) check(ctx context.Context, r runner, app config.App) {
 	var status Status
 	var errMsg string
 
-	switch app.HealthCheck.Type {
-	case "http":
+	switch {
+	case app.ContainerStopped():
+		status, errMsg = StatusDown, "container "+app.ContainerState
+	case app.HealthCheck.Type == "http":
 		status, errMsg = r.checkHTTP(ctx, app)
-	case "tcp":
+	case app.HealthCheck.Type == "tcp":
 		status, errMsg = r.checkTCP(ctx, app)
 	default:
 		status = StatusUnknown
 		errMsg = fmt.Sprintf("unknown check type: %s", app.HealthCheck.Type)
-	}
-
-	// A cancelled round must not record a bogus "down" result.
-	if ctx.Err() != nil {
-		return
 	}
 
 	current := Result{
@@ -225,33 +273,81 @@ func (c *Checker) check(ctx context.Context, r runner, app config.App) {
 	}
 
 	c.mu.Lock()
-	previous, seen := c.results[app.Name]
-	current.History = previous.History
+	// A cancelled round must not record a bogus "down" result. Start cancels
+	// before it takes the lock, so nothing stale can get past this check.
+	if ctx.Err() != nil {
+		c.mu.Unlock()
+		return
+	}
+	rec := c.records[app.Name]
+	if rec == nil {
+		rec = &record{active: true}
+		c.records[app.Name] = rec
+	}
+	previous := rec.Result
+	current.History = slices.Clone(previous.History)
 	if status != StatusUnknown {
 		current.History = append(current.History, status == StatusUp)
 		if len(current.History) > HistorySize {
 			current.History = current.History[len(current.History)-HistorySize:]
 		}
 	}
-	c.results[app.Name] = current
+	rec.Result = current
+	previous.Status = rec.Confirmed
+	flipped := rec.confirm(status, r.failureThreshold)
 	c.mu.Unlock()
 
-	if seen && r.onTransition != nil && isFlip(previous.Status, status) {
+	if flipped && r.onTransition != nil {
 		r.onTransition(app, previous.clone(), current.clone())
 	}
 }
 
-func isFlip(prev, cur Status) bool {
-	return (prev == StatusUp && cur == StatusDown) || (prev == StatusDown && cur == StatusUp)
+// confirm updates the alerting state with a new check outcome and reports
+// whether the app is now confirmed down or has recovered.
+func (rec *record) confirm(status Status, failureThreshold int) bool {
+	switch status {
+	case StatusUp:
+		recovered := rec.Confirmed == StatusDown
+		rec.Confirmed, rec.Failures = StatusUp, 0
+		return recovered
+	case StatusDown:
+		rec.Failures++
+		if rec.Confirmed == StatusUp && rec.Failures >= failureThreshold {
+			rec.Confirmed = StatusDown
+			return true
+		}
+	}
+	return false
 }
 
-// checkHTTP performs an HTTP GET to the app's base URL + health endpoint.
+// checkURL joins the base URL (the health check's own, or else the app's)
+// and the endpoint, without doubling the slash between them.
+func checkURL(app config.App) string {
+	base, endpoint := app.HealthCheck.URL, app.HealthCheck.Endpoint
+	if base == "" {
+		base = app.URL
+	}
+	if strings.HasPrefix(endpoint, "/") {
+		base = strings.TrimRight(base, "/")
+	}
+	return base + endpoint
+}
+
+// checkHTTP performs an HTTP GET to the app's health check URL.
 func (r runner) checkHTTP(ctx context.Context, app config.App) (Status, string) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, app.URL+app.HealthCheck.Endpoint, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checkURL(app), http.NoBody)
 	if err != nil {
 		return StatusDown, err.Error()
 	}
-	resp, err := r.client.Do(req)
+	client := r.client
+	if app.HealthCheck.CACert != "" {
+		transport, tlsErr := trustingTransport(app.HealthCheck.CACert, req.URL.Hostname())
+		if tlsErr != nil {
+			return StatusDown, tlsErr.Error()
+		}
+		client = newHTTPClient(r.timeout, transport)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		// Drop the `Get "<url>":` prefix — the URL is already shown on the card.
 		var urlErr *url.Error
@@ -262,7 +358,7 @@ func (r runner) checkHTTP(ctx context.Context, app config.App) (Status, string) 
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+	if (resp.StatusCode >= 200 && resp.StatusCode < 400) || slices.Contains(app.HealthCheck.AcceptStatus, resp.StatusCode) {
 		return StatusUp, ""
 	}
 	return StatusDown, fmt.Sprintf("HTTP %d", resp.StatusCode)

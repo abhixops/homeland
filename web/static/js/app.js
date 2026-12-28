@@ -31,6 +31,13 @@ document.addEventListener('alpine:init', () => {
     });
 });
 
+// Today's date in the browser's timezone as YYYY-MM-DD, sent with calendar requests
+function localDate() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 // Clock component: current time, date, and a time-of-day greeting
 function clock() {
     return {
@@ -87,17 +94,6 @@ document.addEventListener('keydown', (e) => {
             searchInput.select();
         }
     }
-
-    // "Escape" to blur search and clear results
-    if (e.key === 'Escape') {
-        const searchInput = document.getElementById('search-input');
-        if (searchInput && document.activeElement === searchInput) {
-            searchInput.blur();
-            searchInput.value = '';
-            const results = document.getElementById('search-results');
-            if (results) results.innerHTML = '';
-        }
-    }
 });
 
 function isInputFocused() {
@@ -128,13 +124,80 @@ document.addEventListener('htmx:sendError', (e) => {
     console.warn('[homeland] HTMX send error — server may be unreachable');
 });
 
-// Close search results when clicking outside
-document.addEventListener('click', (e) => {
-    const searchResults = document.getElementById('search-results');
-    const searchInput = document.getElementById('search-input');
-    if (searchResults && searchInput &&
-        !searchResults.contains(e.target) &&
-        !searchInput.contains(e.target)) {
-        searchResults.innerHTML = '';
+// ── Search: arrow keys move the selection, Enter opens it ──
+(() => {
+    const input = document.getElementById('search-input');
+    const results = document.getElementById('search-results');
+    if (!input || !results) return;
+
+    // Set when Enter is pressed before the results for the typed text arrive.
+    let openWhenReady = false;
+
+    const options = () => [...results.querySelectorAll('[role="option"]')];
+    const selected = () => results.querySelector('[aria-selected="true"]');
+    // True once the server has answered for exactly what is in the box now.
+    const isCurrent = () => results.querySelector('[data-query]')?.dataset.query === input.value;
+
+    function select(option) {
+        selected()?.setAttribute('aria-selected', 'false');
+        input.setAttribute('aria-expanded', String(options().length > 0));
+        if (!option) {
+            input.removeAttribute('aria-activedescendant');
+            return;
+        }
+        option.setAttribute('aria-selected', 'true');
+        option.scrollIntoView({ block: 'nearest' });
+        input.setAttribute('aria-activedescendant', option.id);
     }
-});
+
+    function close() {
+        openWhenReady = false;
+        results.innerHTML = '';
+        select(null);
+    }
+
+    input.addEventListener('input', () => { openWhenReady = false; });
+
+    input.addEventListener('keydown', (e) => {
+        if (e.isComposing) return; // Enter and arrows belong to the input method
+
+        if (e.key === 'Escape') {
+            input.value = '';
+            input.dispatchEvent(new Event('input', { bubbles: true })); // drop any pending search
+            input.blur();
+            close();
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const list = options();
+            if (list.length === 0) {
+                if (input.value.trim() && !isCurrent()) htmx.trigger(input, 'refresh-search');
+                return;
+            }
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            const next = (list.indexOf(selected()) + step + list.length) % list.length;
+            select(list[next]);
+        } else if (e.key === 'Enter' && input.value.trim()) {
+            e.preventDefault();
+            if (isCurrent()) {
+                selected()?.click();
+            } else {
+                openWhenReady = true;
+                htmx.trigger(input, 'refresh-search');
+            }
+        }
+    });
+
+    results.addEventListener('htmx:afterSwap', () => {
+        if (!input.value.trim()) return close();
+        select(options()[0]);
+        if (openWhenReady && isCurrent()) {
+            openWhenReady = false;
+            selected()?.click();
+        }
+    });
+
+    // Close search results when clicking outside
+    document.addEventListener('click', (e) => {
+        if (!results.contains(e.target) && !input.contains(e.target)) close();
+    });
+})();

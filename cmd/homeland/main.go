@@ -35,6 +35,10 @@ var (
 	buildDate = "unknown"
 )
 
+// stateSaveInterval limits what a crash can lose without wearing out SD cards.
+// The state is also saved on a normal shutdown.
+const stateSaveInterval = 5 * time.Minute
+
 func main() {
 	start := time.Now()
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
@@ -90,6 +94,11 @@ func main() {
 		cfg.Settings.HealthCheck.Interval,
 		cfg.Settings.HealthCheck.Timeout,
 	)
+	healthChecker.SetFailureThreshold(cfg.Settings.Notify.FailureThreshold)
+	statePath := filepath.Join(getDataDir(baseDir), "health-state.json")
+	if err := healthChecker.LoadState(statePath); err != nil {
+		log.Printf("[health] starting without saved history: %v", err)
+	}
 	notifier := notify.New(func() config.NotifyCfg { return cfgMgr.Get().Settings.Notify })
 	healthChecker.OnTransition(notifier.HandleTransition)
 	restartHealthChecks := func() {
@@ -101,6 +110,7 @@ func main() {
 	cfgMgr.OnChange(func(newCfg *config.Config) {
 		log.Println("[config] reloaded successfully")
 		healthChecker.Configure(newCfg.Settings.HealthCheck.Interval, newCfg.Settings.HealthCheck.Timeout)
+		healthChecker.SetFailureThreshold(newCfg.Settings.Notify.FailureThreshold)
 		restartHealthChecks()
 	})
 	if err := cfgMgr.Watch(nil); err != nil {
@@ -109,6 +119,18 @@ func main() {
 
 	dockerDiscovery.Start()
 	restartHealthChecks()
+
+	saveHealthState := func() {
+		if err := healthChecker.SaveState(statePath); err != nil {
+			log.Printf("[health] history will not survive a restart: %v", err)
+		}
+	}
+	saveHealthState() // report an unwritable data directory right away
+	go func() {
+		for range time.Tick(stateSaveInterval) {
+			saveHealthState()
+		}
+	}()
 
 	// System metrics collector — CPU, memory, uptime, container count
 	metricsCollector := metrics.NewCollector(10, dockerDiscovery)
@@ -162,6 +184,7 @@ func main() {
 		log.Println("shutting down...")
 		close(iconStop)
 		healthChecker.Stop()
+		saveHealthState()
 		dockerDiscovery.Stop()
 		metricsCollector.Stop()
 		if err := app.Shutdown(); err != nil {
@@ -221,6 +244,15 @@ func getConfigPath() string {
 		}
 	}
 	return "configs/homepage.yaml" // default, will error on load if missing
+}
+
+// getDataDir returns the writable directory for saved state.
+// Priority: HOMELAND_DATA_DIR env var → data/ in the base directory
+func getDataDir(baseDir string) string {
+	if dir := os.Getenv("HOMELAND_DATA_DIR"); dir != "" {
+		return dir
+	}
+	return filepath.Join(baseDir, "data")
 }
 
 // getBaseDir returns the base directory for templates and static files.

@@ -338,3 +338,36 @@ func TestLoad_RejectsNegativeHealthCheckValues(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_HealthCheckOptions(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+groups:
+  - name: G
+    apps:
+      - name: A
+        url: https://a.example
+        healthcheck: {type: http, endpoint: /h, url: "http://a:80", accept_status: [401], ca_cert: /c.pem}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hc := cfg.Groups[0].Apps[0].HealthCheck
+	if hc.URL != "http://a:80" || len(hc.AcceptStatus) != 1 || hc.AcceptStatus[0] != 401 || hc.CACert != "/c.pem" {
+		t.Errorf("unexpected health check: %+v", *hc)
+	}
+	if got := cfg.Settings.Notify.FailureThreshold; got != 3 {
+		t.Errorf("default failure_threshold = %d; want 3", got)
+	}
+}
+
+func TestLoad_RejectsBadAlertAndStatusValues(t *testing.T) {
+	for want, yaml := range map[string]string{
+		"failure_threshold": "settings: {notify: {failure_threshold: -1}}\n",
+		"accept_status":     "groups: [{name: G, apps: [{name: A, healthcheck: {type: http, accept_status: [4010]}}]}]\n",
+	} {
+		_, err := Load(writeTempConfig(t, yaml))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v; want one naming %s", err, want)
+		}
+	}
+}

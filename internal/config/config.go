@@ -52,6 +52,9 @@ type NotifyCfg struct {
 	WebhookURL string `yaml:"webhook_url"`
 	// Format is "json" (default) or "ntfy" (plain-text body with ntfy headers).
 	Format string `yaml:"format"`
+	// FailureThreshold is how many checks in a row must fail before a down
+	// alert is sent.
+	FailureThreshold int `yaml:"failure_threshold"`
 }
 
 // HealthCfg holds default health check parameters.
@@ -85,12 +88,38 @@ type App struct {
 	HealthCheck *HealthCheck `yaml:"healthcheck,omitempty"`
 	// Source tracks where this app was discovered ("yaml" or "docker")
 	Source string `yaml:"-"`
+	// ContainerState is the Docker state ("running", "exited", ...) of a
+	// discovered app, and empty for YAML apps.
+	ContainerState string `yaml:"-"`
+}
+
+// ContainerStopped reports whether the app is a Docker container that is not running.
+func (a *App) ContainerStopped() bool {
+	return a.ContainerState != "" && a.ContainerState != "running"
+}
+
+// Validate reports settings that can never work.
+func (hc *HealthCheck) Validate() error {
+	for _, code := range hc.AcceptStatus {
+		if code < 100 || code > 599 {
+			return fmt.Errorf("accept_status: %d is not an HTTP status code", code)
+		}
+	}
+	return nil
 }
 
 // HealthCheck defines how to check if an app is reachable.
 type HealthCheck struct {
 	Type     string `yaml:"type"`     // "http" or "tcp"
 	Endpoint string `yaml:"endpoint"` // path for HTTP, host:port for TCP
+	// URL replaces the app's URL for HTTP checks, for when the address you
+	// click is not reachable from where Homeland runs.
+	URL string `yaml:"url"`
+	// CACert is a PEM file with the certificate to trust for HTTPS checks,
+	// for apps with a self-signed certificate or a private CA.
+	CACert string `yaml:"ca_cert"`
+	// AcceptStatus lists HTTP codes that count as up, in addition to 200-399.
+	AcceptStatus []int `yaml:"accept_status"`
 }
 
 // Manager provides thread-safe access to the loaded configuration
@@ -275,6 +304,9 @@ func applyDefaults(cfg *Config) {
 	if cfg.Settings.HealthCheck.Timeout == 0 {
 		cfg.Settings.HealthCheck.Timeout = 5
 	}
+	if cfg.Settings.Notify.FailureThreshold == 0 {
+		cfg.Settings.Notify.FailureThreshold = 3
+	}
 }
 
 // validate rejects settings the app cannot run with. It runs after
@@ -286,6 +318,20 @@ func validate(cfg *Config) error {
 	}
 	if hc.Timeout < 0 {
 		return fmt.Errorf("settings.health_check.timeout must be positive, got %d", hc.Timeout)
+	}
+	if n := cfg.Settings.Notify.FailureThreshold; n < 0 {
+		return fmt.Errorf("settings.notify.failure_threshold must be positive, got %d", n)
+	}
+	for _, g := range cfg.Groups {
+		for i := range g.Apps {
+			app := &g.Apps[i]
+			if app.HealthCheck == nil {
+				continue
+			}
+			if err := app.HealthCheck.Validate(); err != nil {
+				return fmt.Errorf("app %q: healthcheck.%w", app.Name, err)
+			}
+		}
 	}
 	return nil
 }

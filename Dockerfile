@@ -37,8 +37,8 @@ COPY web/static/assets/ web/static/assets/
 # Copy default config
 COPY configs/ configs/
 
-# Create icon cache directory
-RUN mkdir -p web/static/icons && chown -R homeland:homeland /app
+# Create icon cache and saved state directories
+RUN mkdir -p web/static/icons data && chown -R homeland:homeland /app
 
 USER homeland
 

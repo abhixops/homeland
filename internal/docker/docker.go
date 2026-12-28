@@ -3,15 +3,19 @@ package docker
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/abhixops/homeland/internal/config"
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/client"
 )
 
@@ -22,6 +26,12 @@ const (
 	LabelURL   = "homepage.url"
 	LabelGroup = "homepage.group"
 	LabelDesc  = "homepage.description"
+
+	LabelCheckType     = "homepage.healthcheck.type" // http (default), tcp or none
+	LabelCheckEndpoint = "homepage.healthcheck.endpoint"
+	LabelCheckURL      = "homepage.healthcheck.url"
+	LabelCheckAccept   = "homepage.healthcheck.accept_status" // e.g. "401,403"
+	LabelCheckCACert   = "homepage.healthcheck.ca_cert"
 )
 
 // Discovery manages Docker container discovery and merging with YAML config.
@@ -151,7 +161,8 @@ func (d *Discovery) Stop() {
 	}
 }
 
-// Discover queries Docker for running containers with homepage labels.
+// Discover queries Docker for containers with homepage labels. Stopped
+// containers are included so they show as down instead of disappearing.
 func (d *Discovery) Discover() {
 	if !d.IsAvailable() {
 		return
@@ -160,48 +171,16 @@ func (d *Discovery) Discover() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	containers, err := d.client.ContainerList(ctx, container.ListOptions{})
+	containers, err := d.client.ContainerList(ctx, container.ListOptions{
+		All:     true,
+		Filters: filters.NewArgs(filters.Arg("label", LabelName)),
+	})
 	if err != nil {
 		log.Printf("[docker] failed to list containers: %v", err)
 		return
 	}
 
-	groups := make(map[string][]config.App)
-	var apps []config.App
-
-	for _, c := range containers {
-		name, ok := c.Labels[LabelName]
-		if !ok {
-			continue // Skip containers without homepage labels
-		}
-
-		app := config.App{
-			Name:   name,
-			URL:    c.Labels[LabelURL],
-			Icon:   c.Labels[LabelIcon],
-			Source: "docker",
-		}
-		if desc, ok := c.Labels[LabelDesc]; ok {
-			app.Description = desc
-		}
-
-		// If a URL health endpoint is set, create a basic HTTP health check
-		if app.URL != "" {
-			app.HealthCheck = &config.HealthCheck{
-				Type:     "http",
-				Endpoint: "/",
-			}
-		}
-
-		groupName := c.Labels[LabelGroup]
-		if groupName == "" {
-			groupName = "Docker"
-		}
-
-		groups[groupName] = append(groups[groupName], app)
-		apps = append(apps, app)
-	}
-
+	apps, groups := buildApps(containers)
 	sig := signature(groups)
 
 	d.mu.Lock()
@@ -220,17 +199,126 @@ func (d *Discovery) Discover() {
 	}
 }
 
+// buildApps turns labelled containers into apps, as a flat list and by group.
+func buildApps(containers []container.Summary) ([]config.App, map[string][]config.App) {
+	// A stopped container is ignored when another one has the same name, e.g.
+	// the old copy left behind while a container is being recreated.
+	running := make(map[string]bool)
+	for i := range containers {
+		if containers[i].State == "running" {
+			running[containers[i].Labels[LabelName]] = true
+		}
+	}
+	stoppedSeen := make(map[string]bool)
+
+	groups := make(map[string][]config.App)
+	var apps []config.App
+	for i := range containers {
+		labels := containers[i].Labels
+		name, ok := labels[LabelName]
+		if !ok {
+			continue // Skip containers without homepage labels
+		}
+
+		app := config.App{
+			Name:           name,
+			URL:            labels[LabelURL],
+			Icon:           labels[LabelIcon],
+			Description:    labels[LabelDesc],
+			Source:         "docker",
+			ContainerState: string(containers[i].State),
+		}
+		if app.ContainerStopped() {
+			if running[name] || stoppedSeen[name] {
+				continue
+			}
+			stoppedSeen[name] = true
+		}
+
+		hc, err := healthCheckFromLabels(labels)
+		if err != nil {
+			log.Printf("[docker] %s: ignoring invalid health check label: %v", name, err)
+		}
+		app.HealthCheck = hc
+
+		groupName := labels[LabelGroup]
+		if groupName == "" {
+			groupName = "Docker"
+		}
+		groups[groupName] = append(groups[groupName], app)
+		apps = append(apps, app)
+	}
+	return apps, groups
+}
+
+// healthCheckFromLabels builds the health check for a container. Without any
+// health check labels it is an HTTP request to the root of the app's URL. It
+// returns nil when there is nothing to check. Invalid labels are reported in
+// the error and skipped; the returned check is still usable.
+func healthCheckFromLabels(labels map[string]string) (*config.HealthCheck, error) {
+	var errs []error
+	hc := &config.HealthCheck{
+		Type:     strings.ToLower(strings.TrimSpace(labels[LabelCheckType])),
+		Endpoint: labels[LabelCheckEndpoint],
+		URL:      labels[LabelCheckURL],
+		CACert:   labels[LabelCheckCACert],
+	}
+
+	switch hc.Type {
+	case "none":
+		return nil, nil
+	case "tcp":
+		if hc.Endpoint == "" {
+			return nil, fmt.Errorf("%s must be host:port for a tcp check", LabelCheckEndpoint)
+		}
+		return hc, nil
+	case "", "http":
+	default:
+		errs = append(errs, fmt.Errorf("%s: unknown type %q, using http", LabelCheckType, hc.Type))
+	}
+	hc.Type = "http"
+	if labels[LabelURL] == "" && hc.URL == "" {
+		return nil, errors.Join(errs...)
+	}
+	if hc.Endpoint == "" {
+		hc.Endpoint = "/"
+	}
+
+	if v := labels[LabelCheckAccept]; v != "" {
+		for _, field := range strings.Split(v, ",") {
+			code, err := strconv.Atoi(strings.TrimSpace(field))
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", LabelCheckAccept, err))
+				continue
+			}
+			hc.AcceptStatus = append(hc.AcceptStatus, code)
+		}
+		if err := hc.Validate(); err != nil {
+			errs = append(errs, err)
+			hc.AcceptStatus = nil
+		}
+	}
+	return hc, errors.Join(errs...)
+}
+
 // signature returns a stable fingerprint of the discovered apps, used to
 // detect when the set changes between runs.
 func signature(groups map[string][]config.App) string {
 	var parts []string
 	for group, apps := range groups {
 		for _, a := range apps {
-			parts = append(parts, strings.Join([]string{group, a.Name, a.URL, a.Icon, a.Description}, "\x00"))
+			parts = append(parts, strings.Join([]string{group, a.Name, a.URL, a.Icon, a.Description, a.ContainerState, checkSignature(a.HealthCheck)}, "\x00"))
 		}
 	}
 	slices.Sort(parts)
 	return strings.Join(parts, "\n")
+}
+
+func checkSignature(hc *config.HealthCheck) string {
+	if hc == nil {
+		return ""
+	}
+	return fmt.Sprintf("%+v", *hc)
 }
 
 // GetApps returns all discovered Docker apps.

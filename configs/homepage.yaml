@@ -13,6 +13,10 @@ settings:
     enabled: false
     username: admin
     password: changeme
+  # notify:
+  #   webhook_url: https://ntfy.sh/my-homelab
+  #   format: ntfy          # json | ntfy
+  #   failure_threshold: 3  # failed checks in a row before a down alert
 
 groups:
   - name: Media
