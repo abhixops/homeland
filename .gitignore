@@ -50,3 +50,8 @@ coverage.html
 
 # Build output directory
 bin/
+
+# Saved uptime history
+/data/
+/homeland-data/*
+!/homeland-data/.gitkeep

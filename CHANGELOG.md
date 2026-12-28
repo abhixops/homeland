@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+### Added
+- Health check options: `url` (check a different address than the link),
+  `accept_status` (extra codes that count as up) and `insecure_tls`
+  (self-signed certificates).
+- `homepage.healthcheck.*` Docker labels for the same options.
+- Search includes bookmarks and ranks the best match first; arrow keys select a
+  result and Enter opens it.
+- Uptime history survives restarts. In Docker, mount `./homeland-data` to
+  `/app/data` (see `docker-compose.yml`) to keep it when the container is
+  recreated.
+
+### Changed
+- Down alerts are sent after 3 failed checks in a row instead of 1. Set
+  `settings.notify.failure_threshold: 1` for the old behavior.
+- Stopped containers with `homepage.*` labels show as down instead of
+  disappearing.
+
+### Fixed
+- The calendar highlights today in the browser's timezone, matching the clock,
+  instead of the server's.
+
 ## [v2.1.5] 26-12-2026
 ### Fixed
 - One-character bookmark names no longer blank the whole page.

@@ -187,7 +187,12 @@ func (h *Handler) handlePartialHealth(c *fiber.Ctx) error {
 }
 
 func (h *Handler) handlePartialCalendar(c *fiber.Ctx) error {
-	now := time.Now()
+	// The browser sends its local date, since the server may be in another
+	// timezone. Fall back to the server's date if it is missing or invalid.
+	now, err := time.Parse(time.DateOnly, c.Query("date"))
+	if err != nil {
+		now = time.Now()
+	}
 	data := fiber.Map{
 		"Calendar":  h.buildCalendar(now),
 		"MonthYear": now.Format("January 2006"),
@@ -209,29 +214,13 @@ func (h *Handler) handlePartialBookmarks(c *fiber.Ctx) error {
 }
 
 func (h *Handler) handlePartialSearch(c *fiber.Ctx) error {
-	query := strings.ToLower(c.Query("q", ""))
-	groups := h.getMergedGroups(h.ConfigMgr.Get())
-
-	var results []config.App
-	if query != "" {
-		for _, g := range groups {
-			for _, app := range g.Apps {
-				if fuzzyMatch(strings.ToLower(app.Name), query) ||
-					fuzzyMatch(strings.ToLower(app.Description), query) {
-					results = append(results, app)
-				}
-			}
-		}
-	}
-	healthMap, iconMap := h.appMaps([]config.Group{{Apps: results}})
-
-	data := fiber.Map{
-		"Results":   results,
-		"Query":     query,
-		"IconMap":   iconMap,
-		"HealthMap": healthMap,
-	}
-	return h.renderTemplate(c, "search.html", data)
+	// Query is echoed back unchanged so the page can tell which input the
+	// results belong to.
+	query := c.Query("q", "")
+	return h.renderTemplate(c, "search.html", fiber.Map{
+		"Results": h.search(query),
+		"Query":   query,
+	})
 }
 
 // ──── REST API Handlers ────

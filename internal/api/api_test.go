@@ -260,3 +260,16 @@ func TestSearchIsNotHiddenOnSmallScreens(t *testing.T) {
 		t.Fatalf("search box is hidden: %s", wrapper)
 	}
 }
+
+func TestCalendarUsesBrowserDate(t *testing.T) {
+	app, _ := newTestApp(t)
+	if _, body := get(t, app, fiber.MethodGet, "/partial/calendar?date=2031-02-14"); !strings.Contains(body, "February 2031") {
+		t.Errorf("calendar ignored the browser date: %.300q", body)
+	}
+	for _, path := range []string{"/partial/calendar", "/partial/calendar?date=2031-02-99"} {
+		status, body := get(t, app, fiber.MethodGet, path)
+		if status != 200 || !strings.Contains(body, time.Now().Format("January 2006")) {
+			t.Errorf("%s: status %d, want the server's current month", path, status)
+		}
+	}
+}

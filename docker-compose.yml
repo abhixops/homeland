@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   homeland:
     image: ghcr.io/abhixops/homeland:latest
@@ -15,6 +13,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       # Icons
       - ./homeland-icons:/app/web/static/icons
+      # Saved uptime history
+      - ./homeland-data:/app/data
       # Host metrics
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro

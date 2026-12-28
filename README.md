@@ -10,12 +10,12 @@ A lightweight, self-hosted homepage dashboard for homelab environments. Built wi
 ## ✨ Features
 
 - **App Grid** — Responsive grid with icons, grouped into collapsible sections
-- **Health Monitoring** — Real-time HTTP/TCP health checks with status dots, latency/error tooltips, and an optional uptime history bar (last 30 checks)
+- **Health Monitoring** — Real-time HTTP/TCP health checks with status dots, latency/error tooltips, and an optional uptime history bar (last 30 checks, kept across restarts)
 - **Down Alerts** — Optional webhook when an app goes down or recovers (generic JSON or ntfy)
 - **Docker Auto-Discovery** — Automatically detects running containers via Docker labels
 - **System Metrics** — CPU, memory, disk, uptime, and container count widgets
 - **Calendar Widget** — Minimal current month calendar with today highlighted
-- **Instant Search** — Fuzzy search with `/` keyboard shortcut
+- **Instant Search** — Fuzzy search over apps and bookmarks: `/` to focus, arrow keys to move, Enter to open
 - **Dark Mode** — Beautiful dark theme with toggle and persistence
 - **Hot Reload** — Config changes apply without restart
 - **Basic Auth** — Optional authentication toggle
@@ -72,6 +72,7 @@ settings:
   notify:
     webhook_url: ""   # e.g. https://ntfy.sh/my-homelab — empty disables alerts
     format: json      # json (Slack/Discord/Gotify-style) | ntfy
+    failure_threshold: 3   # failed checks in a row before a down alert
 
 groups:
   - name: Media
@@ -87,11 +88,39 @@ groups:
 
 Changes are auto-detected and applied without restart (everything except `port`).
 
+**Health checks:** by default a check requests the app's `url` plus `endpoint`
+and any 200–399 response counts as up. These options adjust that:
+
+```yaml
+healthcheck:
+  type: http                  # http | tcp (endpoint is then host:port)
+  endpoint: /health
+  url: http://jellyfin:8096   # check this address instead of the app's url
+  accept_status: [401, 403]   # also count these as up
+  insecure_tls: true          # allow self-signed certificates
+```
+
+Use `url` when Homeland runs in Docker: there `localhost` means the Homeland
+container itself, so check a container name or LAN address instead.
+
 **Alerts:** with `notify.webhook_url` set, Homeland sends one POST when an app
-goes from up to down and one when it recovers. The `json` format includes the
+that was up fails `failure_threshold` checks in a row (default 3, use 1 to alert
+on the first failure), and one when it recovers. The dashboard shows a failure
+right away. The `json` format includes the
 summary under `text`, `content` and `message` plus structured fields
 (`app`, `status`, `previous`, `error`, `url`, `time`). The `ntfy` format sends
 plain text with ntfy's `Title`/`Tags`/`Priority` headers.
+
+**Uptime history:** saved to `data/health-state.json` every 5 minutes and on
+shutdown. Set `HOMELAND_DATA_DIR` to use another directory. With
+`docker-compose.yml` it is stored in `./homeland-data` next to the compose file.
+
+On Linux the container runs as user ID 1000, which must be able to write there.
+If the log says "history will not survive a restart", run:
+
+```bash
+mkdir -p homeland-data && sudo chown 1000:1000 homeland-data
+```
 
 **Disk widget:** shows usage of `/` by default. Set `HOMELAND_DISK_PATH` to
 watch a different mount (inside Docker, bind-mount the host path first).
@@ -112,7 +141,16 @@ services:
       homepage.url: http://localhost:8096
       homepage.group: Media
       homepage.description: Media streaming
+      # Optional; same meaning as the healthcheck options above
+      homepage.healthcheck.type: http          # http | tcp | none
+      homepage.healthcheck.endpoint: /health   # default /
+      homepage.healthcheck.url: http://jellyfin:8096
+      homepage.healthcheck.accept_status: "401,403"
+      homepage.healthcheck.insecure_tls: "true"
 ```
+
+Stopped containers stay on the dashboard and show as down. Removed containers
+disappear.
 
 ---
 
