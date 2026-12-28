@@ -31,7 +31,7 @@ const (
 	LabelCheckEndpoint = "homepage.healthcheck.endpoint"
 	LabelCheckURL      = "homepage.healthcheck.url"
 	LabelCheckAccept   = "homepage.healthcheck.accept_status" // e.g. "401,403"
-	LabelCheckInsecure = "homepage.healthcheck.insecure_tls"
+	LabelCheckCACert   = "homepage.healthcheck.ca_cert"
 )
 
 // Discovery manages Docker container discovery and merging with YAML config.
@@ -261,6 +261,7 @@ func healthCheckFromLabels(labels map[string]string) (*config.HealthCheck, error
 		Type:     strings.ToLower(strings.TrimSpace(labels[LabelCheckType])),
 		Endpoint: labels[LabelCheckEndpoint],
 		URL:      labels[LabelCheckURL],
+		CACert:   labels[LabelCheckCACert],
 	}
 
 	switch hc.Type {
@@ -283,13 +284,6 @@ func healthCheckFromLabels(labels map[string]string) (*config.HealthCheck, error
 		hc.Endpoint = "/"
 	}
 
-	if v := labels[LabelCheckInsecure]; v != "" {
-		insecure, err := strconv.ParseBool(v)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", LabelCheckInsecure, err))
-		}
-		hc.InsecureTLS = insecure
-	}
 	if v := labels[LabelCheckAccept]; v != "" {
 		for _, field := range strings.Split(v, ",") {
 			code, err := strconv.Atoi(strings.TrimSpace(field))

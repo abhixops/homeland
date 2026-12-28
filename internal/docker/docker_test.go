@@ -96,11 +96,11 @@ func TestHealthCheckFromLabels(t *testing.T) {
 		"tcp":         {map[string]string{LabelCheckType: "tcp", LabelCheckEndpoint: "db:5432"}, &config.HealthCheck{Type: "tcp", Endpoint: "db:5432"}, false},
 		"tcp no port": {map[string]string{LabelCheckType: "tcp"}, nil, true},
 		"all options": {
-			map[string]string{LabelCheckURL: "https://app:1", LabelCheckEndpoint: "/h", LabelCheckAccept: "401, 403", LabelCheckInsecure: "true"},
-			&config.HealthCheck{Type: "http", URL: "https://app:1", Endpoint: "/h", AcceptStatus: []int{401, 403}, InsecureTLS: true}, false,
+			map[string]string{LabelCheckURL: "https://app:1", LabelCheckEndpoint: "/h", LabelCheckAccept: "401, 403", LabelCheckCACert: "/c.pem"},
+			&config.HealthCheck{Type: "http", URL: "https://app:1", Endpoint: "/h", AcceptStatus: []int{401, 403}, CACert: "/c.pem"}, false,
 		},
 		"bad values": {
-			map[string]string{LabelURL: url, LabelCheckType: "icmp", LabelCheckAccept: "abc", LabelCheckInsecure: "maybe"},
+			map[string]string{LabelURL: url, LabelCheckType: "icmp", LabelCheckAccept: "abc"},
 			&config.HealthCheck{Type: "http", Endpoint: "/"}, true,
 		},
 	}

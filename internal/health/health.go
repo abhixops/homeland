@@ -3,7 +3,6 @@ package health
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
@@ -82,7 +81,6 @@ type TransitionFunc func(app config.App, previous, current Result)
 // Checker runs periodic health checks against configured endpoints.
 type Checker struct {
 	httpClient       *http.Client
-	insecureClient   *http.Client // skips certificate verification
 	cancel           context.CancelFunc
 	onTransition     TransitionFunc
 	records          map[string]*record
@@ -109,7 +107,6 @@ func (c *Checker) Configure(intervalSec, timeoutSec int) {
 	c.interval = time.Duration(intervalSec) * time.Second
 	c.timeout = time.Duration(timeoutSec) * time.Second
 	c.httpClient = newHTTPClient(c.timeout, http.DefaultTransport)
-	c.insecureClient = newHTTPClient(c.timeout, insecureTransport)
 }
 
 // SetFailureThreshold sets how many checks in a row must fail before the
@@ -120,13 +117,6 @@ func (c *Checker) SetFailureThreshold(n int) {
 	defer c.runMu.Unlock()
 	c.failureThreshold = n
 }
-
-// insecureTransport is shared so reconfiguring does not leak idle connections.
-var insecureTransport = func() *http.Transport {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // opt-in per app
-	return t
-}()
 
 func newHTTPClient(timeout time.Duration, transport http.RoundTripper) *http.Client {
 	return &http.Client{
@@ -179,7 +169,6 @@ func (c *Checker) Start(apps []config.App) {
 
 	r := runner{
 		client:           c.httpClient,
-		insecureClient:   c.insecureClient,
 		interval:         c.interval,
 		timeout:          c.timeout,
 		onTransition:     c.onTransition,
@@ -233,7 +222,6 @@ func (r Result) clone() Result {
 // a later Configure call never races with checks already in flight.
 type runner struct {
 	client           *http.Client
-	insecureClient   *http.Client
 	onTransition     TransitionFunc
 	interval         time.Duration
 	timeout          time.Duration
@@ -352,8 +340,12 @@ func (r runner) checkHTTP(ctx context.Context, app config.App) (Status, string) 
 		return StatusDown, err.Error()
 	}
 	client := r.client
-	if app.HealthCheck.InsecureTLS {
-		client = r.insecureClient
+	if app.HealthCheck.CACert != "" {
+		transport, tlsErr := trustingTransport(app.HealthCheck.CACert, req.URL.Hostname())
+		if tlsErr != nil {
+			return StatusDown, tlsErr.Error()
+		}
+		client = newHTTPClient(r.timeout, transport)
 	}
 	resp, err := client.Do(req)
 	if err != nil {

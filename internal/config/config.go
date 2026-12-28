@@ -115,10 +115,11 @@ type HealthCheck struct {
 	// URL replaces the app's URL for HTTP checks, for when the address you
 	// click is not reachable from where Homeland runs.
 	URL string `yaml:"url"`
+	// CACert is a PEM file with the certificate to trust for HTTPS checks,
+	// for apps with a self-signed certificate or a private CA.
+	CACert string `yaml:"ca_cert"`
 	// AcceptStatus lists HTTP codes that count as up, in addition to 200-399.
 	AcceptStatus []int `yaml:"accept_status"`
-	// InsecureTLS skips certificate verification (self-signed certificates).
-	InsecureTLS bool `yaml:"insecure_tls"`
 }
 
 // Manager provides thread-safe access to the loaded configuration

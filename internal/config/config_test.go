@@ -346,13 +346,13 @@ groups:
     apps:
       - name: A
         url: https://a.example
-        healthcheck: {type: http, endpoint: /h, url: "http://a:80", accept_status: [401], insecure_tls: true}
+        healthcheck: {type: http, endpoint: /h, url: "http://a:80", accept_status: [401], ca_cert: /c.pem}
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	hc := cfg.Groups[0].Apps[0].HealthCheck
-	if hc.URL != "http://a:80" || len(hc.AcceptStatus) != 1 || hc.AcceptStatus[0] != 401 || !hc.InsecureTLS {
+	if hc.URL != "http://a:80" || len(hc.AcceptStatus) != 1 || hc.AcceptStatus[0] != 401 || hc.CACert != "/c.pem" {
 		t.Errorf("unexpected health check: %+v", *hc)
 	}
 	if got := cfg.Settings.Notify.FailureThreshold; got != 3 {

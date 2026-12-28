@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Health check options: `url` (check a different address than the link),
-  `accept_status` (extra codes that count as up) and `insecure_tls`
-  (self-signed certificates).
+  `accept_status` (extra codes that count as up) and `ca_cert`
+  (trust a self-signed certificate or private CA).
 - `homepage.healthcheck.*` Docker labels for the same options.
 - Search includes bookmarks and ranks the best match first; arrow keys select a
   result and Enter opens it.

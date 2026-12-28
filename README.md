@@ -97,11 +97,22 @@ healthcheck:
   endpoint: /health
   url: http://jellyfin:8096   # check this address instead of the app's url
   accept_status: [401, 403]   # also count these as up
-  insecure_tls: true          # allow self-signed certificates
+  ca_cert: configs/certs/jellyfin.pem   # trust this certificate (self-signed or private CA)
 ```
 
 Use `url` when Homeland runs in Docker: there `localhost` means the Homeland
 container itself, so check a container name or LAN address instead.
+
+For an app with a self-signed certificate, save its certificate (not its private
+key) next to your config and point `ca_cert` at it:
+
+```bash
+mkdir -p configs/certs
+openssl s_client -connect 192.168.1.10:9443 </dev/null | openssl x509 > configs/certs/portainer.pem
+```
+
+The path is relative to the directory Homeland runs in (`/app` in Docker). The
+certificate must not be expired and must list a name or IP address (SAN).
 
 **Alerts:** with `notify.webhook_url` set, Homeland sends one POST when an app
 that was up fails `failure_threshold` checks in a row (default 3, use 1 to alert
@@ -146,7 +157,7 @@ services:
       homepage.healthcheck.endpoint: /health   # default /
       homepage.healthcheck.url: http://jellyfin:8096
       homepage.healthcheck.accept_status: "401,403"
-      homepage.healthcheck.insecure_tls: "true"
+      homepage.healthcheck.ca_cert: configs/certs/jellyfin.pem
 ```
 
 Stopped containers stay on the dashboard and show as down. Removed containers

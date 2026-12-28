@@ -49,19 +49,6 @@ func TestAcceptStatus(t *testing.T) {
 	}
 }
 
-func TestInsecureTLS(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer srv.Close()
-	app := httpApp("a", srv.URL)
-	if got := checkOnce(t, app); got.Status != StatusDown {
-		t.Fatalf("self-signed by default: got %q, want down", got.Status)
-	}
-	app.HealthCheck.InsecureTLS = true
-	if got := checkOnce(t, app); got.Status != StatusUp {
-		t.Fatalf("insecure_tls: got %+v, want up", got)
-	}
-}
-
 func TestStoppedContainerIsDown(t *testing.T) {
 	for _, hc := range []*config.HealthCheck{nil, {Type: "http", Endpoint: "/"}} {
 		got := checkOnce(t, config.App{Name: "a", ContainerState: "exited", HealthCheck: hc})
