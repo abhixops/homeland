@@ -1,6 +1,7 @@
 {{define "embeds.html"}}
 {{range $i, $embed := .}}
 <div class="panel overflow-hidden p-0" id="embed-{{$i}}-{{$embed.Name}}">
+    {{if $embed.ShowHeader}}
     <div class="flex items-center justify-between gap-3 px-5 py-3">
         <h3 class="panel-title truncate">{{$embed.Name}}</h3>
         <a href="{{$embed.URL}}" target="_blank" rel="noopener noreferrer"
@@ -8,6 +9,7 @@
             Open
         </a>
     </div>
+    {{end}}
     <iframe src="{{$embed.URL}}" title="{{$embed.Name}}" loading="lazy"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         referrerpolicy="strict-origin-when-cross-origin"

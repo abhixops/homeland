@@ -32,8 +32,11 @@ type Config struct {
 	Embeds    []Embed         `yaml:"embeds"`
 	// EmbedsTitle is the optional heading above placement: main embeds.
 	// Empty leaves those panels without a group-style header.
-	EmbedsTitle string   `yaml:"embeds_title"`
-	Settings    Settings `yaml:"settings"`
+	EmbedsTitle string `yaml:"embeds_title"`
+	// EmbedsHeader is the default for each embed's header bar.
+	// Omitted means headers are shown. A per-embed header value wins.
+	EmbedsHeader *bool    `yaml:"embeds_header"`
+	Settings     Settings `yaml:"settings"`
 }
 
 // Embed is an external page shown in an iframe on the dashboard.
@@ -48,6 +51,16 @@ type Embed struct {
 	// Omitted or true uses that layout; false puts the panel in the sidebar.
 	// Ignored when placement is set.
 	FullWidth *bool `yaml:"full_width"`
+	// Header shows the name and Open link above the iframe. Omitted uses
+	// embeds_header, or true when that is also omitted.
+	Header *bool `yaml:"header"`
+	// showHeader is the resolved header visibility after defaults.
+	showHeader bool `yaml:"-"`
+}
+
+// ShowHeader reports whether the embed panel draws its name and Open link.
+func (e Embed) ShowHeader() bool {
+	return e.showHeader
 }
 
 const (
@@ -369,10 +382,15 @@ func applyDefaults(cfg *Config) {
 		e.Placement = strings.ToLower(strings.TrimSpace(e.Placement))
 		if e.Height == "" {
 			e.Height = defaultEmbedHeight
-			continue
-		}
-		if n, err := strconv.Atoi(e.Height); err == nil && n > 0 {
+		} else if n, err := strconv.Atoi(e.Height); err == nil && n > 0 {
 			e.Height = strconv.Itoa(n) + "px"
+		}
+		e.showHeader = true
+		if cfg.EmbedsHeader != nil {
+			e.showHeader = *cfg.EmbedsHeader
+		}
+		if e.Header != nil {
+			e.showHeader = *e.Header
 		}
 	}
 }
