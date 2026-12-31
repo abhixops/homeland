@@ -104,6 +104,12 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.Settings.DiskLabel != "Disk" {
 		t.Errorf("default disk_label = %q; want Disk", cfg.Settings.DiskLabel)
 	}
+	if cfg.Settings.IconSize != "md" || cfg.Settings.LogoSize != "md" || cfg.Settings.MetricsPosition != "below" {
+		t.Errorf("appearance defaults = %q %q %q", cfg.Settings.IconSize, cfg.Settings.LogoSize, cfg.Settings.MetricsPosition)
+	}
+	if !cfg.Settings.ShowIconBackground() || cfg.Settings.CardOpacity != nil || cfg.Settings.HideSearch {
+		t.Error("unset appearance settings changed the defaults")
+	}
 }
 
 func TestLoad_FileNotFound(t *testing.T) {
@@ -646,5 +652,86 @@ func TestLoad_RejectsBadDisks(t *testing.T) {
 				t.Errorf("error %q does not mention %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoad_Appearance(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+settings:
+  icon_size: LG
+  logo_size: xl
+  icon_background: false
+  card_opacity: 15
+  hide_search: true
+  hide_theme_toggle: true
+  hide_reload: true
+  metrics_position: header
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cfg.Settings
+	if s.IconSize != "lg" || s.LogoSize != "xl" || s.MetricsPosition != "header" {
+		t.Errorf("appearance = %s %s %s", s.IconSize, s.LogoSize, s.MetricsPosition)
+	}
+	if s.ShowIconBackground() {
+		t.Error("icon_background false should hide the tile")
+	}
+	if s.CardOpacity == nil || *s.CardOpacity != 15 {
+		t.Errorf("card_opacity = %v; want 15", s.CardOpacity)
+	}
+	if !s.HideSearch || !s.HideThemeToggle || !s.HideReload {
+		t.Error("hide flags were not loaded")
+	}
+}
+
+func TestLoad_RejectsBadAppearance(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"icon size", "settings:\n  icon_size: huge\n", "icon_size"},
+		{"logo size", "settings:\n  logo_size: tiny\n", "logo_size"},
+		{"metrics position", "settings:\n  metrics_position: side\n", "metrics_position"},
+		{"opacity high", "settings:\n  card_opacity: 140\n", "card_opacity"},
+		{"opacity low", "settings:\n  card_opacity: -1\n", "card_opacity"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeTempConfig(t, tt.yaml))
+			if err == nil {
+				t.Fatal("expected a config error")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not mention %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestWatch_PollDetectsChange(t *testing.T) {
+	p := writeTempConfig(t, validYAML)
+	mgr, err := NewManager(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.pollEvery = 50 * time.Millisecond
+	changed := make(chan *Config, 4)
+	if err := mgr.Watch(func(cfg *Config) { changed <- cfg }); err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.StopWatch()
+
+	if err := os.WriteFile(p, []byte(updatedYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case cfg := <-changed:
+		if cfg.Settings.Title != "UpdatedApp" {
+			t.Errorf("title = %q; want UpdatedApp", cfg.Settings.Title)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for reload")
 	}
 }
