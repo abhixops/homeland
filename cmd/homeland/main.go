@@ -134,6 +134,15 @@ func main() {
 
 	// System metrics collector — CPU, memory, uptime, container count
 	metricsCollector := metrics.NewCollector(10, dockerDiscovery)
+	applyDiskSettings := func(cfg *config.Config) {
+		disks := make([]metrics.ExtraDisk, 0, len(cfg.Settings.Disks))
+		for _, d := range cfg.Settings.Disks {
+			disks = append(disks, metrics.ExtraDisk{Name: d.Name, Path: d.Path})
+		}
+		metricsCollector.SetDisks(cfg.Settings.DiskLabel, disks)
+	}
+	applyDiskSettings(cfgMgr.Get())
+	cfgMgr.OnChange(applyDiskSettings)
 	metricsCollector.Start()
 
 	// ── Create Fiber App ──

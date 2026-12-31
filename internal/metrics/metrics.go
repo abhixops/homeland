@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,21 +33,41 @@ func init() {
 
 // SystemMetrics holds the latest system resource usage snapshot.
 type SystemMetrics struct {
-	CollectedAt        time.Time `json:"collected_at"`
-	UptimeFormatted    string    `json:"uptime_formatted"`
-	CPUPercent         float64   `json:"cpu_percent"`
-	MemoryPercent      float64   `json:"memory_percent"`
-	MemoryUsedGB       float64   `json:"memory_used_gb"`
-	MemoryTotalGB      float64   `json:"memory_total_gb"`
-	DiskPercent        float64   `json:"disk_percent"`
-	DiskUsedGB         float64   `json:"disk_used_gb"`
-	DiskTotalGB        float64   `json:"disk_total_gb"`
-	UptimeSeconds      uint64    `json:"uptime_seconds"`
-	NumCPUs            int       `json:"num_cpus"`
-	ContainerCount     int       `json:"container_count"`
-	UptimeAvailable    bool      `json:"uptime_available"`
-	ContainerAvailable bool      `json:"container_available"`
-	DiskAvailable      bool      `json:"disk_available"`
+	CollectedAt     time.Time `json:"collected_at"`
+	UptimeFormatted string    `json:"uptime_formatted"`
+	// DiskLabel is the caption of the built-in root disk meter.
+	DiskLabel string `json:"disk_label"`
+	// ExtraDisks are the configured mounts shown beside the root disk.
+	ExtraDisks         []DiskUsage `json:"extra_disks,omitempty"`
+	CPUPercent         float64     `json:"cpu_percent"`
+	MemoryPercent      float64     `json:"memory_percent"`
+	MemoryUsedGB       float64     `json:"memory_used_gb"`
+	MemoryTotalGB      float64     `json:"memory_total_gb"`
+	DiskPercent        float64     `json:"disk_percent"`
+	DiskUsedGB         float64     `json:"disk_used_gb"`
+	DiskTotalGB        float64     `json:"disk_total_gb"`
+	UptimeSeconds      uint64      `json:"uptime_seconds"`
+	NumCPUs            int         `json:"num_cpus"`
+	ContainerCount     int         `json:"container_count"`
+	UptimeAvailable    bool        `json:"uptime_available"`
+	ContainerAvailable bool        `json:"container_available"`
+	DiskAvailable      bool        `json:"disk_available"`
+}
+
+// DiskUsage is one extra filesystem in the metrics bar.
+type DiskUsage struct {
+	Name           string  `json:"name"`
+	Path           string  `json:"path"`
+	UsedFormatted  string  `json:"used_formatted"`
+	TotalFormatted string  `json:"total_formatted"`
+	Percent        float64 `json:"percent"`
+	Available      bool    `json:"available"`
+}
+
+// ExtraDisk is a configured mount to sample. Path must be absolute.
+type ExtraDisk struct {
+	Name string
+	Path string
 }
 
 // ContainerCounter is an interface to get the running container count,
@@ -59,8 +81,11 @@ type ContainerCounter interface {
 type Collector struct {
 	containerCounter ContainerCounter
 	stop             chan struct{}
+	extraDisks       []ExtraDisk
 	diskPath         string
+	diskLabel        string
 	metrics          SystemMetrics
+	diskGen          uint64
 	interval         time.Duration
 	mu               sync.RWMutex
 	stopOnce         sync.Once
@@ -73,7 +98,39 @@ func NewCollector(intervalSec int, cc ContainerCounter) *Collector {
 		containerCounter: cc,
 		stop:             make(chan struct{}),
 		diskPath:         diskPath(),
+		diskLabel:        "Disk",
+		metrics:          SystemMetrics{DiskLabel: "Disk"},
 	}
+}
+
+// SetDisks updates the root disk label and the extra mounts sampled on the
+// next collection. A disks entry whose path is the root disk path is skipped
+// so the bar never shows two root meters. Safe to call after a config reload.
+func (c *Collector) SetDisks(label string, disks []ExtraDisk) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "Disk"
+	}
+	copied := make([]ExtraDisk, 0, len(disks))
+	for _, d := range disks {
+		if d.Path == "" || d.Path == c.diskPath {
+			continue
+		}
+		copied = append(copied, d)
+	}
+	c.mu.Lock()
+	c.diskLabel = label
+	c.extraDisks = copied
+	c.diskGen++
+	gen := c.diskGen
+	c.mu.Unlock()
+
+	sampled := c.sampleDisks()
+	c.mu.Lock()
+	if c.diskGen == gen {
+		applyDiskSample(&c.metrics, sampled)
+	}
+	c.mu.Unlock()
 }
 
 // diskPath returns the filesystem shown in the disk widget.
@@ -114,7 +171,11 @@ func (c *Collector) Stop() {
 func (c *Collector) Get() SystemMetrics {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.metrics
+	m := c.metrics
+	if len(c.metrics.ExtraDisks) > 0 {
+		m.ExtraDisks = append([]DiskUsage(nil), c.metrics.ExtraDisks...)
+	}
+	return m
 }
 
 // collect gathers all system metrics.
@@ -140,15 +201,8 @@ func (c *Collector) collect() {
 		log.Printf("[metrics] memory collection error: %v", err)
 	}
 
-	// Disk usage for the configured path
-	if usage, err := disk.Usage(c.diskPath); err == nil {
-		m.DiskPercent = usage.UsedPercent
-		m.DiskUsedGB = float64(usage.Used) / (1024 * 1024 * 1024)
-		m.DiskTotalGB = float64(usage.Total) / (1024 * 1024 * 1024)
-		m.DiskAvailable = true
-	} else {
-		log.Printf("[metrics] disk collection error for %s: %v", c.diskPath, err)
-	}
+	sampled := c.sampleDisks()
+	applyDiskSample(&m, sampled)
 
 	// Host uptime — reads from HOST_PROC/proc/uptime if HOST_PROC is set
 	if uptime, err := host.Uptime(); err == nil {
@@ -170,9 +224,155 @@ func (c *Collector) collect() {
 		m.ContainerAvailable = false
 	}
 
-	c.mu.Lock()
-	c.metrics = m
-	c.mu.Unlock()
+	// A reload during collection may have refreshed disks already.
+	// Resample if the disk set changed so this snapshot does not roll it back.
+	for {
+		c.mu.Lock()
+		if c.diskGen == sampled.gen {
+			applyDiskSample(&m, sampled)
+			c.metrics = m
+			c.mu.Unlock()
+			return
+		}
+		c.mu.Unlock()
+		sampled = c.sampleDisks()
+	}
+}
+
+// diskSample is one reading of the root disk and the extra mounts.
+type diskSample struct {
+	label     string
+	extra     []DiskUsage
+	gen       uint64
+	percent   float64
+	usedGB    float64
+	totalGB   float64
+	available bool
+}
+
+// sampleDisks reads the current disk settings and measures them.
+// It does not hold c.mu while calling the filesystem.
+func (c *Collector) sampleDisks() diskSample {
+	c.mu.RLock()
+	s := diskSample{
+		gen:   c.diskGen,
+		label: c.diskLabel,
+		extra: nil,
+	}
+	extras := append([]ExtraDisk(nil), c.extraDisks...)
+	root := c.diskPath
+	c.mu.RUnlock()
+	if s.label == "" {
+		s.label = "Disk"
+	}
+
+	if usage, err := disk.Usage(root); err == nil {
+		s.percent = usage.UsedPercent
+		s.usedGB = float64(usage.Used) / (1024 * 1024 * 1024)
+		s.totalGB = float64(usage.Total) / (1024 * 1024 * 1024)
+		s.available = true
+	} else {
+		log.Printf("[metrics] disk collection error for %s: %v", root, err)
+	}
+
+	mounts, mountErr := readMountPoints()
+	s.extra = make([]DiskUsage, 0, len(extras))
+	for _, d := range extras {
+		s.extra = append(s.extra, sampleExtraDisk(d, mounts, mountErr))
+	}
+	return s
+}
+
+func applyDiskSample(m *SystemMetrics, s diskSample) {
+	m.DiskLabel = s.label
+	m.DiskPercent = s.percent
+	m.DiskUsedGB = s.usedGB
+	m.DiskTotalGB = s.totalGB
+	m.DiskAvailable = s.available
+	m.ExtraDisks = s.extra
+}
+
+// sampleExtraDisk reads one configured mount. Missing, unreadable, or
+// unmounted paths stay in the list as unavailable instead of failing the bar.
+func sampleExtraDisk(d ExtraDisk, mounts map[string]struct{}, mountErr error) DiskUsage {
+	u := DiskUsage{Name: d.Name, Path: d.Path}
+	if d.Name == "" {
+		u.Name = filepath.Base(d.Path)
+	}
+	if mountErr != nil {
+		log.Printf("[metrics] disk %s: cannot read mounts: %v", d.Path, mountErr)
+		return u
+	}
+	if _, ok := mounts[d.Path]; !ok {
+		log.Printf("[metrics] disk %s: path is missing or not a mount", d.Path)
+		return u
+	}
+	usage, err := disk.Usage(d.Path)
+	if err != nil {
+		log.Printf("[metrics] disk collection error for %s: %v", d.Path, err)
+		return u
+	}
+	u.Percent = usage.UsedPercent
+	u.UsedFormatted = formatBytes(usage.Used)
+	u.TotalFormatted = formatBytes(usage.Total)
+	u.Available = true
+	return u
+}
+
+// readMountPoints returns the mount targets from this process's mount table.
+func readMountPoints() (map[string]struct{}, error) {
+	data, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return nil, err
+	}
+	return parseMountPoints(data), nil
+}
+
+// parseMountPoints extracts mount targets from mountinfo text.
+// The mount point is the fifth field; spaces and a few other bytes are octal-escaped.
+func parseMountPoints(data []byte) map[string]struct{} {
+	out := make(map[string]struct{})
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		out[filepath.Clean(unescapeMount(fields[4]))] = struct{}{}
+	}
+	return out
+}
+
+func unescapeMount(s string) string {
+	replacer := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	return replacer.Replace(s)
+}
+
+// formatBytes renders a size with a unit that stays readable from megabytes
+// through petabytes.
+func formatBytes(n uint64) string {
+	const (
+		kb = 1024
+		mb = 1024 * kb
+		gb = 1024 * mb
+		tb = 1024 * gb
+		pb = 1024 * tb
+	)
+	switch {
+	case n >= pb:
+		return fmt.Sprintf("%.1f PB", float64(n)/float64(pb))
+	case n >= tb:
+		return fmt.Sprintf("%.1f TB", float64(n)/float64(tb))
+	case n >= gb:
+		v := float64(n) / float64(gb)
+		if v >= 10 {
+			return fmt.Sprintf("%.0f GB", v)
+		}
+		return fmt.Sprintf("%.1f GB", v)
+	case n >= mb:
+		return fmt.Sprintf("%.0f MB", float64(n)/float64(mb))
+	default:
+		return fmt.Sprintf("%d KB", n/kb)
+	}
 }
 
 // formatUptime converts seconds to a human-readable format like "3d 14h 22m".

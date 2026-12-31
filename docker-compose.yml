@@ -18,6 +18,10 @@ services:
       # Host metrics
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
+      # Extra disks from settings.disks, same path as on the host
+      # - /mnt/titan:/mnt/titan:ro
+      # - /mnt/books:/mnt/books:ro
+      # - /mnt/storage:/mnt/storage:ro
     environment:
       - TZ=UTC
       - HOST_PROC=/host/proc

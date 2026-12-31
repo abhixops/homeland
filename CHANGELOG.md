@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `blur`, `saturate`, `brightness` and `opacity` fields as Homepage.
 - Embed `header: false` hides the name and Open link so the iframe fills
   the card. `embeds_header` sets the default for every embed.
+- Optional `settings.disks` adds extra mounts to the top metrics bar.
+  A missing or unmounted path shows as unavailable. `settings.disk_label`
+  renames the built-in root meter and defaults to `Disk`.
 
 ## [v2.2.5]
 ### Added
