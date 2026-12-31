@@ -405,6 +405,23 @@ embeds:
 	}
 }
 
+func TestLoad_EmbedsTitle(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, "embeds_title: \"  Posters  \"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.EmbedsTitle != "Posters" {
+		t.Errorf("embeds_title = %q; want Posters", cfg.EmbedsTitle)
+	}
+	cfg, err = Load(writeTempConfig(t, "groups: []\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.EmbedsTitle != "" {
+		t.Errorf("unset embeds_title = %q; want empty", cfg.EmbedsTitle)
+	}
+}
+
 func TestLoad_EmbedPlacement(t *testing.T) {
 	cfg, err := Load(writeTempConfig(t, `
 embeds:

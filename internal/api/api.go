@@ -163,6 +163,7 @@ func (h *Handler) handleIndex(c *fiber.Ctx) error {
 		"Embeds":          cfg.Embeds,
 		"SidebarEmbeds":   embedsByPlacement(cfg.Embeds, "sidebar"),
 		"MainEmbeds":      embedsByPlacement(cfg.Embeds, "main"),
+		"EmbedsTitle":     cfg.EmbedsTitle,
 		"FullWidthEmbeds": embedsByPlacement(cfg.Embeds, "full"),
 	}
 

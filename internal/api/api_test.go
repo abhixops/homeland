@@ -368,6 +368,64 @@ embeds:
 	if strings.Contains(main, "hx-get") || strings.Contains(main, "hx-trigger") {
 		t.Fatal("main embeds must not be HTMX refresh targets")
 	}
+	if strings.Contains(body, `id="main-embeds-section"`) {
+		t.Fatal("main embeds heading rendered without embeds_title")
+	}
+}
+
+func TestIndexRendersMainEmbedsTitle(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := testConfig + `
+embeds_title: Posters
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    height: 24rem
+    placement: main
+  - name: Posters
+    url: https://posters.example.uk/
+    height: 24rem
+    placement: main
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatalf("reload status = %d: %s", status, body)
+	}
+
+	_, body := get(t, app, fiber.MethodGet, "/")
+	for _, want := range []string{
+		`id="main-embeds-section"`,
+		`x-data="{ collapsed: false }"`,
+		`@click="collapsed = !collapsed"`,
+		`class="eyebrow group-hover:text-surface-600 dark:group-hover:text-surface-300 transition-colors">Posters</h3>`,
+		`class="text-[11px] font-medium tabular-nums text-surface-500 dark:text-surface-600">2</span>`,
+		`x-show="!collapsed"`,
+		`id="main-embeds"`,
+		`src="https://playing.example.uk"`,
+		`src="https://posters.example.uk/"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page missing %q", want)
+		}
+	}
+
+	sectionStart := strings.Index(body, `id="main-embeds-section"`)
+	asideStart := strings.Index(body, `<aside`)
+	if sectionStart < 0 || asideStart < 0 || sectionStart > asideStart {
+		t.Fatal("embeds heading is not in the main column")
+	}
+	section := body[sectionStart:asideStart]
+	if strings.Contains(section, "hx-get") || strings.Contains(section, "hx-trigger") {
+		t.Fatal("titled main embeds must not be HTMX refresh targets")
+	}
+	if strings.Contains(section, "x-if") {
+		t.Fatal("collapse must hide embeds without removing the iframes")
+	}
+	if _, partial := get(t, app, fiber.MethodGet, "/partial/grid"); strings.Contains(partial, "<iframe") {
+		t.Fatal("/partial/grid re-rendered an embed iframe")
+	}
 }
 
 func TestIndexOmitsEmbedsWhenUnset(t *testing.T) {
