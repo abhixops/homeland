@@ -89,6 +89,7 @@ func (e Embed) IsFullWidth() bool {
 // BookmarkGroup represents a named group of bookmark links.
 type BookmarkGroup struct {
 	Name      string     `yaml:"name"`
+	Collapsed bool       `yaml:"collapsed"`
 	Bookmarks []Bookmark `yaml:"bookmarks"`
 }
 
@@ -132,7 +133,10 @@ type Settings struct {
 	// HideThemeToggle removes the dark-mode button.
 	HideThemeToggle bool `yaml:"hide_theme_toggle"`
 	// HideReload removes the reload-config button. File watching still reloads.
-	HideReload bool `yaml:"hide_reload"`
+	HideReload     bool      `yaml:"hide_reload"`
+	HideCalendar   bool      `yaml:"hide_calendar"`
+	CPUTemperature bool      `yaml:"cpu_temperature"`
+	HeaderWidgets  []*Widget `yaml:"header_widgets" json:"-"`
 }
 
 // ShowIconBackground reports whether icons keep their rounded tile.
@@ -163,6 +167,7 @@ type HealthCfg struct {
 	Timeout  int `yaml:"timeout"`  // seconds
 	// ShowHistory shows the uptime history bar under each app card.
 	ShowHistory bool `yaml:"show_history"`
+	IssuesOnly  bool `yaml:"issues_only"`
 }
 
 // AuthCfg holds basic authentication settings.
@@ -174,9 +179,10 @@ type AuthCfg struct {
 
 // Group represents a named group of applications.
 type Group struct {
-	Name string `yaml:"name"`
-	Icon string `yaml:"icon"`
-	Apps []App  `yaml:"apps"`
+	Name      string `yaml:"name"`
+	Collapsed bool   `yaml:"collapsed"`
+	Icon      string `yaml:"icon"`
+	Apps      []App  `yaml:"apps"`
 }
 
 // App represents a single application entry.
@@ -186,6 +192,7 @@ type App struct {
 	Icon        string       `yaml:"icon"`
 	Description string       `yaml:"description"`
 	HealthCheck *HealthCheck `yaml:"healthcheck,omitempty"`
+	Widget      *Widget      `yaml:"widget,omitempty" json:"-"`
 	// Source tracks where this app was discovered ("yaml" or "docker")
 	Source string `yaml:"-"`
 	// ContainerState is the Docker state ("running", "exited", ...) of a
@@ -532,12 +539,25 @@ func validate(cfg *Config) error {
 	for _, g := range cfg.Groups {
 		for i := range g.Apps {
 			app := &g.Apps[i]
+			if app.Widget != nil {
+				if err := app.Widget.Validate(); err != nil {
+					return fmt.Errorf("app %q: %w", app.Name, err)
+				}
+			}
 			if app.HealthCheck == nil {
 				continue
 			}
 			if err := app.HealthCheck.Validate(); err != nil {
 				return fmt.Errorf("app %q: healthcheck.%w", app.Name, err)
 			}
+		}
+	}
+	for i, w := range cfg.Settings.HeaderWidgets {
+		if w == nil {
+			return fmt.Errorf("header_widgets[%d] must not be null", i)
+		}
+		if err := w.Validate(); err != nil {
+			return fmt.Errorf("header_widgets[%d]: %w", i, err)
 		}
 	}
 	for i, e := range cfg.Embeds {

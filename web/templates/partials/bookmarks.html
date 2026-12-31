@@ -5,7 +5,7 @@
 
     <div class="space-y-4">
     {{range $gIdx, $group := .Bookmarks}}
-    <div x-data="{ open: true }">
+    <div x-data="{ open: {{if $group.Collapsed}}false{{else}}true{{end}} }">
         <!-- Group Name -->
         <button type="button" @click="open = !open" class="group mb-1 flex w-full items-center justify-between"
             :aria-expanded="open">

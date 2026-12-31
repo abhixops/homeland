@@ -179,11 +179,13 @@
 
             <!-- ── Right: Sidebar Widgets (1/4 width) ── -->
             <aside class="space-y-5">
+                {{if not .HideCalendar}}
                 <div class="panel" hx-get="/partial/calendar" hx-trigger="load, every 60s" hx-swap="morph:innerHTML"
                     hx-vals="js:{date: localDate()}"
                     id="calendar-widget">
                     {{template "calendar.html" .}}
                 </div>
+                {{end}}
 
                 {{if .Bookmarks}}
                 <div class="panel" hx-get="/partial/bookmarks" hx-trigger="every 60s" hx-swap="morph:innerHTML"

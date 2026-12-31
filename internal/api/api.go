@@ -17,6 +17,7 @@ import (
 	"github.com/abhixops/homeland/internal/health"
 	"github.com/abhixops/homeland/internal/icons"
 	"github.com/abhixops/homeland/internal/metrics"
+	"github.com/abhixops/homeland/internal/widgets"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -27,6 +28,7 @@ type Handler struct {
 	IconFetcher    *icons.Fetcher
 	DockerDiscover *dockerpkg.Discovery
 	MetricsCollect *metrics.Collector
+	Widgets        *widgets.Collector
 	Templates      *template.Template
 	// Version is shown in the footer and at /api/version.
 	Version string
@@ -148,6 +150,11 @@ func (h *Handler) handleIndex(c *fiber.Ctx) error {
 		"Theme":            cfg.Settings.Theme,
 		"Groups":           groups,
 		"ShowHistory":      cfg.Settings.HealthCheck.ShowHistory,
+		"IssuesOnly":       cfg.Settings.HealthCheck.IssuesOnly,
+		"WidgetValues":     h.widgetValues(groups),
+		"HeaderValues":     h.headerValues(cfg),
+		"HideCalendar":     cfg.Settings.HideCalendar,
+		"ShowCPUTemp":      cfg.Settings.CPUTemperature,
 		"Summary":          summarize(healthMap),
 		"HealthMap":        healthMap,
 		"IconMap":          iconMap,
@@ -188,11 +195,13 @@ func (h *Handler) handlePartialGrid(c *fiber.Ctx) error {
 	groups := h.getMergedGroups(cfg)
 	healthMap, iconMap := h.appMaps(groups)
 	data := fiber.Map{
-		"Groups":      groups,
-		"HealthMap":   healthMap,
-		"IconMap":     iconMap,
-		"ShowHistory": cfg.Settings.HealthCheck.ShowHistory,
-		"Summary":     summarize(healthMap),
+		"Groups":       groups,
+		"HealthMap":    healthMap,
+		"IconMap":      iconMap,
+		"ShowHistory":  cfg.Settings.HealthCheck.ShowHistory,
+		"IssuesOnly":   cfg.Settings.HealthCheck.IssuesOnly,
+		"WidgetValues": h.widgetValues(groups),
+		"Summary":      summarize(healthMap),
 	}
 	return h.renderTemplate(c, "app_grid.html", data)
 }
@@ -217,7 +226,8 @@ func (h *Handler) handlePartialCalendar(c *fiber.Ctx) error {
 }
 
 func (h *Handler) handlePartialMetrics(c *fiber.Ctx) error {
-	return h.renderTemplate(c, "metrics.html", fiber.Map{"Metrics": h.MetricsCollect.Get()})
+	cfg := h.ConfigMgr.Get()
+	return h.renderTemplate(c, "metrics.html", fiber.Map{"Metrics": h.MetricsCollect.Get(), "HeaderValues": h.headerValues(cfg), "ShowCPUTemp": cfg.Settings.CPUTemperature})
 }
 
 func (h *Handler) handlePartialBookmarks(c *fiber.Ctx) error {
@@ -281,6 +291,28 @@ func (h *Handler) handleAPIVersion(c *fiber.Ctx) error {
 }
 
 // ──── Helpers ────
+
+// widgetValues returns only safe, formatted display values; never source URLs
+// or user credentials. A missing collector produces explicit placeholders.
+func (h *Handler) widgetValues(groups []config.Group) map[*config.Widget][]widgets.Value {
+	out := make(map[*config.Widget][]widgets.Value)
+	for _, g := range groups {
+		for _, a := range g.Apps {
+			if a.Widget != nil {
+				out[a.Widget] = h.Widgets.Values(a.Widget)
+			}
+		}
+	}
+	return out
+}
+
+func (h *Handler) headerValues(cfg *config.Config) []widgets.Value {
+	var out []widgets.Value
+	for _, w := range cfg.Settings.HeaderWidgets {
+		out = append(out, h.Widgets.Values(w)...)
+	}
+	return out
+}
 
 // getMergedGroups combines YAML groups with Docker-discovered groups.
 func (h *Handler) getMergedGroups(cfg *config.Config) []config.Group {

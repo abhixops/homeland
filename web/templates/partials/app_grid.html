@@ -17,7 +17,7 @@
 
 <div class="space-y-8">
 {{range $gIdx, $group := .Groups}}
-<section x-data="{ collapsed: false }">
+<section x-data="{ collapsed: {{if $group.Collapsed}}true{{else}}false{{end}} }">
     <!-- Group Header -->
     <button type="button" @click="collapsed = !collapsed" class="group mb-3 flex w-full items-center gap-3 text-left"
         :aria-expanded="!collapsed">
@@ -37,7 +37,7 @@
         {{$health := index $.HealthMap $app.Name}}
         {{$status := printf "%s" $health.Status}}
         <a href="{{$app.URL}}" target="_blank" rel="noopener noreferrer" class="tile group" id="app-card-{{$app.Name}}">
-            <div class="flex items-center gap-3">
+            <div class="flex min-w-0 items-center gap-3">
                 <!-- App Icon -->
                 <div class="tile-icon">
                     <img src="{{index $.IconMap $app.Name}}" alt="" class="h-full w-full object-contain" loading="lazy"
@@ -57,9 +57,22 @@
                     {{end}}
                 </div>
 
+                {{if $app.Widget}}
+                <div class="card-metrics" aria-label="Live metrics">
+                    {{range index $.WidgetValues $app.Widget}}
+                    <div class="card-metric" title="{{.Label}}{{if eq .Level "unavailable"}} unavailable{{end}}">
+                        <span class="card-metric-label">{{.Label}}</span>
+                        <span class="card-metric-value {{if eq .Level "warning"}}metric-warning{{else if eq .Level "critical"}}metric-critical{{else if eq .Level "unavailable"}}metric-unavailable{{end}}">{{.Text}}</span>
+                    </div>
+                    {{end}}
+                </div>
+                {{end}}
+
                 <!-- Health Status Dot (hover for latency, last error and uptime) -->
+                {{if or (not $.IssuesOnly) (ne $status "up")}}
                 <span class="status-dot {{if eq $status "up"}}status-up{{else if eq $status "down"}}status-down{{else}}status-unknown{{end}}"
                     title="{{healthTitle $health}}"></span>
+                {{end}}
             </div>
 
             <!-- Uptime history: one bar per recent check, oldest on the left.

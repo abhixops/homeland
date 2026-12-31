@@ -332,3 +332,65 @@ NOTE: User authentication is disabled by default, and the application ships with
 ## 📝 License
 
 MIT
+
+### Optional live card metrics and dashboard layout
+
+See [configs/dashboard.example.yaml](configs/dashboard.example.yaml) for a complete
+generic Media / Downloads / Infrastructure layout. The order and labels of
+`groups`, each group's `apps`, and `bookmarks` follow the YAML lists; change
+them without rebuilding. Set `collapsed: true` on a group or bookmark group to
+start it closed. Existing configurations retain their current ordering and
+appearance when the optional settings are omitted.
+
+- `settings.hide_calendar: true` removes the calendar panel (and its polling).
+- `settings.health_check.issues_only: true` hides successful per-card dots
+  while still showing unknown/down states and the overall service summary.
+- `settings.cpu_temperature: true` shows the hottest recognizable CPU sensor
+  (e.g. coretemp or k10temp), or N/A when unavailable. It uses existing host
+  sysfs access; no additional privileged socket is needed.
+- Use existing `background.brightness: 90` and `background.opacity: 65`
+  settings for a more subdued wallpaper. Embed layout and rendering are unchanged.
+
+An app can opt into a `widget` with an HTTP(S) JSON endpoint reachable from
+Homeland. Values are drawn at the right edge of its card. For example:
+
+```yaml
+groups:
+  - name: Downloads
+    apps:
+      - name: Sonarr
+        url: https://sonarr.example
+        widget:
+          url: http://sonarr:8989/api/v3/queue?page=1&pageSize=1
+          headers_env: {X-Api-Key: SONARR_API_KEY}
+          fields:
+            - {label: Queued, path: totalRecords}
+```
+
+Set `SONARR_API_KEY` in Homeland's process environment using your existing
+secrets manager. Do not include credentials in URLs, config examples or Git.
+Use the most limited read-only API key the service offers and a trusted internal
+connection or HTTPS. Only configured fields' numeric/boolean/count values are
+rendered. Upstream bodies, auth headers, and widget endpoints are not sent to
+the browser or included in `/api/apps`. Requests have a five-second timeout,
+2 MiB response limit, no redirects, and run in the background approximately
+every 30 seconds (at most four concurrent sources). Missing credentials,
+bad responses or missing fields show an em dash rather than a misleading zero;
+widget failures do not change service health.
+
+Up to three fields per source support dot-separated object keys (`data.count`),
+`number` (default), `count` for arrays (empty path = root), optional
+`where_present` for filtering count by a non-null field, `bytes_per_second`
+and `boolean`. `amber_at` / `red_at` are optional thresholds for numeric
+values; normal values stay neutral. For qBittorrent the optional
+`qbittorrent_auth` specifies username and password environment references for
+normal WebUI login. Cookies are kept server-side and reused; failed login is
+retried no sooner than five minutes. Never disable the service's authentication
+to use a widget. For Arcane v3 the example shows local-agent update and
+unhealthy-container counts; use the agent-specific ID and an appropriate
+read-scoped API key in your own setup.
+
+Use the same widget schema in `settings.header_widgets` for an existing
+read-only VM monitoring endpoint (example included). Homeland does not require
+libvirt access or run privileged commands to obtain VM status. A missing
+monitoring endpoint is not silently interpreted as all VMs online.

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shirou/gopsutil/v3/host"
 )
 
 func TestFormatBytes(t *testing.T) {
@@ -95,5 +97,15 @@ func TestSampleExtraDisk_NotMount(t *testing.T) {
 	got := sampleExtraDisk(ExtraDisk{Name: "Plain", Path: dir}, mounts, nil)
 	if got.Available {
 		t.Fatal("a plain directory must be unavailable")
+	}
+}
+
+func TestCPUTemperatureSelection(t *testing.T) {
+	v, ok := cpuTemperature([]host.TemperatureStat{{SensorKey: "coretemp_package", Temperature: 68}, {SensorKey: "coretemp_core", Temperature: 72}, {SensorKey: "nvme", Temperature: 95}, {SensorKey: "k10temp_tctl", Temperature: 0}})
+	if !ok || v != 72 {
+		t.Fatalf("%v %v", v, ok)
+	}
+	if _, ok := cpuTemperature([]host.TemperatureStat{{SensorKey: "nvme", Temperature: 50}}); ok {
+		t.Fatal("disk incorrectly treated as CPU")
 	}
 }

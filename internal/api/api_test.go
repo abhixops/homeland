@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/abhixops/homeland/internal/health"
 	"github.com/abhixops/homeland/internal/icons"
 	"github.com/abhixops/homeland/internal/metrics"
+	"github.com/abhixops/homeland/internal/widgets"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -692,5 +694,111 @@ bookmarks:
 	}
 	if !strings.Contains(body, "bookmark-icon") || !strings.Contains(body, "hover:bg-surface-200/60") {
 		t.Error("bookmark row markup changed")
+	}
+}
+
+func TestOptionalDashboardLayoutAndNoWidgetSecrets(t *testing.T) {
+	app, cfgPath, _ := newTestAppWithHandler(t)
+	cfg := `
+settings:
+  hide_calendar: true
+  cpu_temperature: true
+  health_check:
+    issues_only: true
+  header_widgets:
+    - url: http://metrics.invalid/vms
+      fields:
+        - label: VMs
+          path: running
+groups:
+  - name: Downloads
+    collapsed: true
+    apps:
+      - name: Sonarr
+        url: http://example.invalid
+        widget:
+          url: http://private-widget.invalid/secret
+          headers_env: {X-Api-Key: PRIVATE_WIDGET_KEY}
+          fields:
+            - label: Queue
+              path: totalRecords
+bookmarks:
+  - name: Tools
+    collapsed: true
+    bookmarks:
+      - name: Docs
+        url: https://example.invalid
+embeds:
+  - name: Poster
+    url: https://posters.example.invalid
+    placement: main
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatal(status)
+	}
+	for _, path := range []string{"/", "/partial/grid", "/api/apps", "/partial/metrics"} {
+		status, body := get(t, app, fiber.MethodGet, path)
+		if status != 200 {
+			t.Fatalf("%s: %d", path, status)
+		}
+		if strings.Contains(body, "private-widget.invalid") || strings.Contains(body, "PRIVATE_WIDGET_KEY") {
+			t.Fatal("widget configuration exposed")
+		}
+		if path == "/" {
+			if strings.Contains(body, `id="calendar-widget"`) {
+				t.Fatal("calendar still rendered")
+			}
+			for _, s := range []string{"Queue", "card-metrics", "VMs", "CPU temp", "posters.example.invalid", "collapsed: true"} {
+				if !strings.Contains(body, s) {
+					t.Errorf("missing %q", s)
+				}
+			}
+		}
+	}
+}
+
+func TestLiveWidgetRendersOnlySelectedValues(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"totalRecords":12,"private":"SENSITIVE_UPSTREAM_BODY"}`)
+	}))
+	defer srv.Close()
+	app, cfgPath, h := newTestAppWithHandler(t)
+	cfg := fmt.Sprintf(`
+groups:
+  - name: Downloads
+    apps:
+      - name: Sonarr
+        url: http://example.invalid
+        widget:
+          url: %s
+          fields:
+            - {label: Queue, path: totalRecords, amber_at: 10}
+`, srv.URL)
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatal(status)
+	}
+	h.Widgets = widgets.New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.Widgets.Run(ctx, h.ConfigMgr.Get)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		_, body := get(t, app, fiber.MethodGet, "/partial/grid")
+		if strings.Contains(body, "SENSITIVE_UPSTREAM_BODY") || strings.Contains(body, srv.URL) {
+			t.Fatal("upstream configuration/body exposed")
+		}
+		if strings.Contains(body, `metric-warning">12</span>`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("live widget not rendered: %.2000s", body)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

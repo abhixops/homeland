@@ -1,0 +1,129 @@
+# Optional layout and widget example. Copy the relevant settings and widget
+# blocks to your existing homepage.yaml; retain your own URLs, disks, embeds,
+# authentication and secrets. YAML lists determine the displayed order.
+# The .example hosts below are placeholders: use internal API addresses your
+# Homeland instance can actually reach, not public SSO-protected URLs.
+
+settings:
+  title: Homeland
+  theme: dark
+  metrics_position: header
+  hide_calendar: true
+  cpu_temperature: true
+  health_check:
+    issues_only: true
+  background:
+    image: https://images.example/wallpaper.jpg
+    blur: sm
+    brightness: 90
+    opacity: 65
+  # Optional, when a trusted internal monitoring API provides VM status:
+  # header_widgets:
+  #   - url: https://monitor.example/api/vm-summary
+  #     fields:
+  #       - {label: VMs running, path: running}
+  #       - {label: VMs offline, path: offline, amber_at: 1}
+groups:
+  - name: Media
+    apps:
+      - name: Jellyfin
+        url: https://jellyfin.example
+        icon: jellyfin
+        description: Media server
+        widget:
+          url: http://jellyfin:8096/Sessions
+          headers_env: {X-Emby-Token: JELLYFIN_API_KEY}
+          fields:
+            - {label: Streams, format: count, where_present: NowPlayingItem}
+      - name: Audiobookshelf
+        url: https://books.example
+        icon: audiobookshelf
+        description: Audiobooks
+      - name: Seerr
+        url: https://seerr.example
+        icon: seerr
+        description: Media requests
+      - name: Tracearr
+        url: https://tracearr.example
+        icon: tracearr
+        description: Media monitoring
+  - name: Downloads
+    apps:
+      - name: Sonarr
+        url: https://sonarr.example
+        icon: sonarr
+        description: TV manager
+        widget:
+          url: http://sonarr:8989/api/v3/queue?page=1&pageSize=1
+          headers_env: {X-Api-Key: SONARR_API_KEY}
+          fields:
+            - {label: Queued, path: totalRecords}
+      - name: Radarr
+        url: https://radarr.example
+        icon: radarr
+        description: Movie manager
+        widget:
+          url: http://radarr:7878/api/v3/queue?page=1&pageSize=1
+          headers_env: {X-Api-Key: RADARR_API_KEY}
+          fields:
+            - {label: Queued, path: totalRecords}
+      - name: Prowlarr
+        url: https://prowlarr.example
+        icon: prowlarr
+        description: Indexer manager
+      - name: qBittorrent
+        url: https://qbittorrent.example
+        icon: qbittorrent
+        description: Torrent client
+        widget:
+          url: http://qbittorrent:8080/api/v2/transfer/info
+          qbittorrent_auth:
+            username_env: QBITTORRENT_USERNAME
+            password_env: QBITTORRENT_PASSWORD
+          fields:
+            - {label: Down, path: dl_info_speed, format: bytes_per_second}
+            - {label: Up, path: up_info_speed, format: bytes_per_second}
+      - name: Deluge
+        url: https://deluge.example
+        icon: deluge
+        description: Torrent client
+  - name: Infrastructure
+    apps:
+      - name: Arcane
+        url: https://arcane.example
+        icon: arcane
+        description: Docker management
+        widget:
+          url: http://arcane:3552/api/agents/0/containers/counts
+          headers_env: {X-API-Key: ARCANE_API_KEY}
+          fields:
+            - {label: Updates, path: data.updatesAvailable, amber_at: 1}
+            - {label: Unhealthy, path: data.unhealthyContainers, red_at: 1}
+      - name: Home Assistant
+        url: https://hass.example
+        icon: home-assistant
+        description: Home automation
+      - name: Uptime Kuma
+        url: https://uptime.example
+        icon: uptime-kuma
+        description: System monitor
+      - name: Homebridge
+        url: https://homebridge.example
+        icon: homebridge
+        description: HomeKit bridge
+
+# Bookmarks retain their own order; collapsed: true makes a section start closed.
+bookmarks:
+  - name: Infrastructure
+    bookmarks:
+      - {name: GitHub, url: "https://github.com", icon: github}
+      - {name: Cloudflare, url: "https://cloudflare.com", icon: cloudflare}
+  - name: Media & Entertainment
+    collapsed: true
+    bookmarks:
+      - {name: TMDB, url: "https://www.themoviedb.org", icon: the-movie-database}
+  - name: General
+    bookmarks:
+      - {name: Reddit, url: "https://reddit.com", icon: reddit}
+
+# Keep your existing embeds, embeds_title and embeds_header exactly as they are.

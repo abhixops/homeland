@@ -4,11 +4,13 @@ package metrics
 import (
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/shirou/gopsutil/v3/cpu"
@@ -38,20 +40,22 @@ type SystemMetrics struct {
 	// DiskLabel is the caption of the built-in root disk meter.
 	DiskLabel string `json:"disk_label"`
 	// ExtraDisks are the configured mounts shown beside the root disk.
-	ExtraDisks         []DiskUsage `json:"extra_disks,omitempty"`
-	CPUPercent         float64     `json:"cpu_percent"`
-	MemoryPercent      float64     `json:"memory_percent"`
-	MemoryUsedGB       float64     `json:"memory_used_gb"`
-	MemoryTotalGB      float64     `json:"memory_total_gb"`
-	DiskPercent        float64     `json:"disk_percent"`
-	DiskUsedGB         float64     `json:"disk_used_gb"`
-	DiskTotalGB        float64     `json:"disk_total_gb"`
-	UptimeSeconds      uint64      `json:"uptime_seconds"`
-	NumCPUs            int         `json:"num_cpus"`
-	ContainerCount     int         `json:"container_count"`
-	UptimeAvailable    bool        `json:"uptime_available"`
-	ContainerAvailable bool        `json:"container_available"`
-	DiskAvailable      bool        `json:"disk_available"`
+	ExtraDisks              []DiskUsage `json:"extra_disks,omitempty"`
+	CPUTemperature          float64     `json:"cpu_temperature"`
+	CPUTemperatureAvailable bool        `json:"cpu_temperature_available"`
+	CPUPercent              float64     `json:"cpu_percent"`
+	MemoryPercent           float64     `json:"memory_percent"`
+	MemoryUsedGB            float64     `json:"memory_used_gb"`
+	MemoryTotalGB           float64     `json:"memory_total_gb"`
+	DiskPercent             float64     `json:"disk_percent"`
+	DiskUsedGB              float64     `json:"disk_used_gb"`
+	DiskTotalGB             float64     `json:"disk_total_gb"`
+	UptimeSeconds           uint64      `json:"uptime_seconds"`
+	NumCPUs                 int         `json:"num_cpus"`
+	ContainerCount          int         `json:"container_count"`
+	UptimeAvailable         bool        `json:"uptime_available"`
+	ContainerAvailable      bool        `json:"container_available"`
+	DiskAvailable           bool        `json:"disk_available"`
 }
 
 // DiskUsage is one extra filesystem in the metrics bar.
@@ -79,16 +83,17 @@ type ContainerCounter interface {
 
 // Collector periodically gathers system metrics.
 type Collector struct {
-	containerCounter ContainerCounter
-	stop             chan struct{}
-	extraDisks       []ExtraDisk
-	diskPath         string
-	diskLabel        string
-	metrics          SystemMetrics
-	diskGen          uint64
-	interval         time.Duration
-	mu               sync.RWMutex
-	stopOnce         sync.Once
+	containerCounter   ContainerCounter
+	temperatureEnabled atomic.Bool
+	stop               chan struct{}
+	extraDisks         []ExtraDisk
+	diskPath           string
+	diskLabel          string
+	metrics            SystemMetrics
+	diskGen            uint64
+	interval           time.Duration
+	mu                 sync.RWMutex
+	stopOnce           sync.Once
 }
 
 // NewCollector creates a metrics collector with the given refresh interval.
@@ -142,6 +147,9 @@ func diskPath() string {
 	return "/"
 }
 
+// SetCPUTemperature enables CPU thermal sampling when requested.
+func (c *Collector) SetCPUTemperature(enabled bool) { c.temperatureEnabled.Store(enabled) }
+
 // Start begins periodic metrics collection in a background goroutine.
 func (c *Collector) Start() {
 	// Collect immediately
@@ -192,6 +200,12 @@ func (c *Collector) collect() {
 		log.Printf("[metrics] CPU collection error: %v", err)
 	}
 
+	// CPU-only thermal sensors; unavailable hardware does not report zero.
+	if c.temperatureEnabled.Load() {
+		if temps, err := host.SensorsTemperatures(); err == nil || len(temps) > 0 {
+			m.CPUTemperature, m.CPUTemperatureAvailable = cpuTemperature(temps)
+		}
+	}
 	// Memory usage
 	if vmStat, err := mem.VirtualMemory(); err == nil {
 		m.MemoryPercent = vmStat.UsedPercent
@@ -388,4 +402,24 @@ func formatUptime(seconds uint64) string {
 		return fmt.Sprintf("%dh %dm", hours, minutes)
 	}
 	return fmt.Sprintf("%dm", minutes)
+}
+
+// cpuTemperature selects the hottest identifiable CPU reading, avoiding GPU,
+// NVMe and motherboard temperatures exposed via the same sensors API.
+func cpuTemperature(temps []host.TemperatureStat) (float64, bool) {
+	var max float64
+	var found bool
+	for _, t := range temps {
+		key := strings.ToLower(t.SensorKey)
+		if !(strings.Contains(key, "coretemp") || strings.Contains(key, "k10temp") || strings.Contains(key, "cpu") || strings.Contains(key, "package") || strings.Contains(key, "tctl") || strings.Contains(key, "tdie")) {
+			continue
+		}
+		if t.Temperature <= 0 || t.Temperature > 150 || math.IsNaN(t.Temperature) {
+			continue
+		}
+		if !found || t.Temperature > max {
+			max, found = t.Temperature, true
+		}
+	}
+	return max, found
 }

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"github.com/abhixops/homeland/internal/icons"
 	"github.com/abhixops/homeland/internal/metrics"
 	"github.com/abhixops/homeland/internal/notify"
+	"github.com/abhixops/homeland/internal/widgets"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/compress"
 	"github.com/gofiber/fiber/v2/middleware/logger"
@@ -140,10 +142,14 @@ func main() {
 			disks = append(disks, metrics.ExtraDisk{Name: d.Name, Path: d.Path})
 		}
 		metricsCollector.SetDisks(cfg.Settings.DiskLabel, disks)
+		metricsCollector.SetCPUTemperature(cfg.Settings.CPUTemperature)
 	}
 	applyDiskSettings(cfgMgr.Get())
 	cfgMgr.OnChange(applyDiskSettings)
 	metricsCollector.Start()
+	widgetCollector := widgets.New()
+	widgetCtx, cancelWidgets := context.WithCancel(context.Background())
+	go widgetCollector.Run(widgetCtx, cfgMgr.Get)
 
 	// ── Create Fiber App ──
 	app := fiber.New(fiber.Config{
@@ -180,6 +186,7 @@ func main() {
 
 	// ── Register Routes ──
 	handler := api.NewHandler(cfgMgr, healthChecker, iconFetcher, dockerDiscovery, metricsCollector, templateDir)
+	handler.Widgets = widgetCollector
 	handler.Version = version
 	handler.AssetVersion = api.AssetVersion(staticDir)
 	log.Printf("[api] static asset version %s", handler.AssetVersion)
@@ -196,6 +203,7 @@ func main() {
 		saveHealthState()
 		dockerDiscovery.Stop()
 		metricsCollector.Stop()
+		cancelWidgets()
 		if err := app.Shutdown(); err != nil {
 			log.Printf("error during shutdown: %v", err)
 		}

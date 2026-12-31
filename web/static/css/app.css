@@ -153,6 +153,16 @@
     @apply bg-surface-300 ring-4 ring-surface-300/20 dark:bg-surface-600 dark:ring-surface-600/20;
   }
 
+  /* Compact right-aligned figures stay separate from the app name. */
+  .card-metrics {
+    @apply ml-auto flex min-w-0 max-w-[48%] shrink-0 flex-col gap-0.5 text-right;
+  }
+  .card-metric { @apply flex flex-wrap items-baseline justify-end gap-x-1.5 leading-tight; }
+  .card-metric-label { @apply text-[10px] text-surface-500 dark:text-surface-300; }
+  .card-metric-value { @apply text-xs font-semibold tabular-nums text-surface-800 dark:text-surface-100; }
+  .metric-warning { @apply text-amber-600 dark:text-amber-300; }
+  .metric-critical { @apply text-rose-700 dark:text-rose-300; }
+  .metric-unavailable { @apply text-surface-400; }
   /* Thin usage bar in the metrics strip */
   .meter {
     @apply h-1 w-14 overflow-hidden rounded-full bg-surface-200 dark:bg-white/[0.08] sm:w-16;
