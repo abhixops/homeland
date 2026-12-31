@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two-column grid. Existing `full_width` configs keep their previous layout.
 - Optional `embeds_title` adds a collapsible group-style heading above
   `placement: main` embeds, with a count of those panels.
+- Optional `settings.background` shows a fixed cover image, with the same
+  `blur`, `saturate`, `brightness` and `opacity` fields as Homepage.
 
 ## [v2.2.5]
 ### Added

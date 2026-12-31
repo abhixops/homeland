@@ -405,6 +405,88 @@ embeds:
 	}
 }
 
+func TestLoad_Background(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+settings:
+  background: https://cdn.example/wall.jpg
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Settings.Background.Enabled() || cfg.Settings.Background.Image != "https://cdn.example/wall.jpg" {
+		t.Fatalf("string background = %+v", cfg.Settings.Background)
+	}
+	if cfg.Settings.Background.OverlayAlpha() != 0 || cfg.Settings.Background.BackdropFilter() != "" {
+		t.Errorf("string background applied filters: overlay %v filter %q", cfg.Settings.Background.OverlayAlpha(), cfg.Settings.Background.BackdropFilter())
+	}
+
+	cfg, err = Load(writeTempConfig(t, `
+settings:
+  background:
+    image: https://res.cloudinary.com/hillviewhq/image/upload/v1702225457/nord-wallpapers/wallpaperflare.com_wallpaper_1.jpg
+    blur: sm
+    saturate: 100
+    brightness: 100
+    opacity: 75
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bg := cfg.Settings.Background
+	if bg.Image == "" || bg.Blur == nil || *bg.Blur != "sm" || bg.Opacity == nil || *bg.Opacity != 75 {
+		t.Fatalf("object background = %+v", bg)
+	}
+	if got := bg.OverlayAlpha(); got != 0.25 {
+		t.Errorf("overlay alpha = %v; want 0.25", got)
+	}
+	if got := bg.BackdropFilter(); got != "blur(4px) saturate(100%) brightness(100%)" {
+		t.Errorf("filter = %q", got)
+	}
+
+	cfg, err = Load(writeTempConfig(t, "settings: {background: /static/assets/wall.jpg}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Settings.Background.Image != "/static/assets/wall.jpg" {
+		t.Errorf("local path = %q", cfg.Settings.Background.Image)
+	}
+
+	cfg, err = Load(writeTempConfig(t, "groups: []\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Settings.Background.Enabled() {
+		t.Fatal("background enabled without being set")
+	}
+}
+
+func TestLoad_RejectsBadBackground(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"javascript", "settings: {background: \"javascript:alert(1)\"}\n", "http or https"},
+		{"data", "settings: {background: \"data:image/png;base64,abc\"}\n", "http or https"},
+		{"missing image", "settings: {background: {blur: sm}}\n", "image is required"},
+		{"opacity", "settings: {background: {image: \"https://cdn.example/a.jpg\", opacity: 140}}\n", "opacity"},
+		{"blur", "settings: {background: {image: \"https://cdn.example/a.jpg\", blur: huge}}\n", "blur"},
+		{"saturate", "settings: {background: {image: \"https://cdn.example/a.jpg\", saturate: 80}}\n", "saturate"},
+		{"parent path", "settings: {background: /images/../secret.png}\n", "local path"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeTempConfig(t, tt.yaml))
+			if err == nil {
+				t.Fatal("expected a config error")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not mention %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoad_EmbedsTitle(t *testing.T) {
 	cfg, err := Load(writeTempConfig(t, "embeds_title: \"  Posters  \"\n"))
 	if err != nil {

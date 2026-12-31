@@ -16,6 +16,7 @@ A lightweight, self-hosted homepage dashboard for homelab environments. Built wi
 - **System Metrics** — CPU, memory, disk, uptime, and container count widgets
 - **Calendar Widget** — Minimal current month calendar with today highlighted
 - **Embeds** — Optional iframe panels for external pages such as poster or status displays
+- **Background** — Optional wallpaper with the same blur, saturate, brightness and opacity fields as Homepage
 - **Instant Search** — Fuzzy search over apps and bookmarks: `/` to focus, arrow keys to move, Enter to open
 - **Dark Mode** — Beautiful dark theme with toggle and persistence
 - **Hot Reload** — Config changes apply without restart
@@ -88,6 +89,28 @@ groups:
 ```
 
 Changes are auto-detected and applied without restart (everything except `port`).
+
+**Background:** optional wallpaper under `settings.background`. Use a plain
+URL or the object form. `blur`, `saturate` and `brightness` follow the
+Tailwind backdrop-filter scales. `opacity` is 0–100 and means how much of
+the image shows: the theme colour is overlaid at `1 - opacity/100`, matching
+Homepage. Images may be `http`/`https` URLs or a local path such as
+`/static/assets/wall.jpg`. Leave the key unset for the solid theme colour.
+
+```yaml
+settings:
+  background: https://cdn.example/wall.jpg
+```
+
+```yaml
+settings:
+  background:
+    image: https://cdn.example/wall.jpg
+    blur: sm
+    saturate: 100
+    brightness: 100
+    opacity: 75
+```
 
 **Embeds:** show an external page in a panel. Only `http` and `https` URLs
 are accepted. `height` is a CSS length (default `24rem`). `placement` is

@@ -13,6 +13,38 @@
     font-feature-settings: "cv11", "ss01";
   }
 
+  /* Optional wallpaper, matching gethomepage's fixed cover image. */
+  #page-background {
+    --bg-overlay: 232 236 242;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+  .dark #page-background {
+    --bg-overlay: 21 27 43;
+  }
+  body.has-background {
+    background-color: transparent;
+  }
+  body.has-background::before {
+    display: none;
+  }
+  /* Keep cards and headings readable on top of a photo in both themes. */
+  body.has-background .panel,
+  body.has-background .tile {
+    @apply bg-white/90 dark:bg-[#151b2b]/80;
+  }
+  body.has-background .eyebrow {
+    text-shadow: 0 1px 2px rgb(255 255 255 / 0.7);
+  }
+  .dark body.has-background .eyebrow {
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.65);
+  }
+
   /* Soft accent glow behind the top of the page */
   body::before {
     content: '';

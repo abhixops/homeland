@@ -428,6 +428,54 @@ embeds:
 	}
 }
 
+func TestIndexRendersBackground(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := `
+settings:
+  title: "Test Lab"
+  background:
+    image: https://cdn.example/wall.jpg
+    blur: sm
+    saturate: 100
+    brightness: 100
+    opacity: 75
+groups:
+  - name: Media
+    apps:
+      - name: Jellyfin
+        url: http://127.0.0.1:1
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatalf("reload status = %d: %s", status, body)
+	}
+	_, body := get(t, app, fiber.MethodGet, "/")
+	for _, want := range []string{
+		`has-background`,
+		`id="page-background"`,
+		`id="page-content"`,
+		`https://cdn.example/wall.jpg`,
+		`0.25`,
+		`blur(4px)`,
+		`saturate(100%)`,
+		`brightness(100%)`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page missing %q in %.400q", want, body)
+		}
+	}
+}
+
+func TestIndexOmitsBackgroundWhenUnset(t *testing.T) {
+	app, _ := newTestApp(t)
+	_, body := get(t, app, fiber.MethodGet, "/")
+	if strings.Contains(body, `id="page-background"`) || strings.Contains(body, "has-background") {
+		t.Fatal("index rendered a background without settings.background")
+	}
+}
+
 func TestIndexOmitsEmbedsWhenUnset(t *testing.T) {
 	app, _ := newTestApp(t)
 	_, body := get(t, app, fiber.MethodGet, "/")

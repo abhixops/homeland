@@ -90,12 +90,13 @@ type Bookmark struct {
 
 // Settings holds global application settings.
 type Settings struct {
-	Title       string    `yaml:"title"`
-	Theme       string    `yaml:"theme"`
-	Notify      NotifyCfg `yaml:"notify"`
-	Auth        AuthCfg   `yaml:"auth"`
-	HealthCheck HealthCfg `yaml:"health_check"`
-	Port        int       `yaml:"port"`
+	Title       string      `yaml:"title"`
+	Theme       string      `yaml:"theme"`
+	Background  *Background `yaml:"background"`
+	Notify      NotifyCfg   `yaml:"notify"`
+	Auth        AuthCfg     `yaml:"auth"`
+	HealthCheck HealthCfg   `yaml:"health_check"`
+	Port        int         `yaml:"port"`
 }
 
 // NotifyCfg holds optional webhook alerts for apps going down or recovering.
@@ -413,6 +414,9 @@ func validate(cfg *Config) error {
 		if err := validateEmbedPlacement(e.Placement); err != nil {
 			return fmt.Errorf("embeds[%d] %q: %w", i, e.Name, err)
 		}
+	}
+	if err := validateBackground(cfg.Settings.Background); err != nil {
+		return err
 	}
 	return nil
 }
