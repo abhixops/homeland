@@ -17,6 +17,13 @@ settings:
   #   webhook_url: https://ntfy.sh/my-homelab
   #   format: ntfy          # json | ntfy
   #   failure_threshold: 3  # failed checks in a row before a down alert
+  # background: https://cdn.example/wall.jpg
+  # background:
+  #   image: https://cdn.example/wall.jpg
+  #   blur: sm            # sm, md, xl, or "" for the default blur
+  #   saturate: 100       # 0, 50, 100, 150, 200
+  #   brightness: 100
+  #   opacity: 75         # 0-100; higher shows more of the image
 
 groups:
   - name: Media

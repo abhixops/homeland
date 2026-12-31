@@ -165,6 +165,8 @@ func (h *Handler) handleIndex(c *fiber.Ctx) error {
 		"MainEmbeds":      embedsByPlacement(cfg.Embeds, "main"),
 		"EmbedsTitle":     cfg.EmbedsTitle,
 		"FullWidthEmbeds": embedsByPlacement(cfg.Embeds, "full"),
+		"Background":      cfg.Settings.Background,
+		"BackgroundCSS":   backgroundStyle(cfg.Settings.Background),
 	}
 
 	// Always revalidate the page so it picks up new asset URLs after an upgrade.
@@ -310,6 +312,27 @@ func summarize(healthMap map[string]health.Result) healthSummary {
 	}
 	s.Checked = s.Up + s.Down
 	return s
+}
+
+// backgroundCSS is the validated inline style for the wallpaper layer and
+// the content backdrop filter. html/template would otherwise replace them
+// with ZgotmplZ.
+type backgroundCSS struct {
+	Layer  template.CSS
+	Filter template.CSS
+}
+
+func backgroundStyle(bg *config.Background) backgroundCSS {
+	if !bg.Enabled() {
+		return backgroundCSS{}
+	}
+	alpha := fmt.Sprintf("%.2f", bg.OverlayAlpha())
+	layer := "background-image: linear-gradient(rgb(var(--bg-overlay) / " + alpha + "), rgb(var(--bg-overlay) / " + alpha + ")), " + bg.CSSURL()
+	var filter template.CSS
+	if f := bg.BackdropFilter(); f != "" {
+		filter = template.CSS("-webkit-backdrop-filter: " + f + "; backdrop-filter: " + f)
+	}
+	return backgroundCSS{Layer: template.CSS(layer), Filter: filter}
 }
 
 func embedsByPlacement(embeds []config.Embed, placement string) []config.Embed {

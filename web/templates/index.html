@@ -29,8 +29,13 @@
 </head>
 
 <body
-    class="bg-[#e8ecf2] dark:bg-[#151b2b] text-surface-800 dark:text-surface-100 font-sans min-h-screen transition-colors duration-300"
+    class="bg-[#e8ecf2] dark:bg-[#151b2b] text-surface-800 dark:text-surface-100 font-sans min-h-screen transition-colors duration-300{{if and .Background .Background.Enabled}} has-background{{end}}"
     hx-ext="morph">
+
+    {{if and .Background .Background.Enabled}}
+    <div id="page-background" aria-hidden="true" style="{{.BackgroundCSS.Layer}}"></div>
+    <div id="page-content" class="relative z-10 min-h-screen"{{with .BackgroundCSS.Filter}} style="{{.}}"{{end}}>
+    {{end}}
 
     <!-- ── Header: navigation + live metrics ── -->
     <header
@@ -193,6 +198,9 @@
 
     <!-- App JS -->
     <script src="/static/js/app.js?v={{.AssetVersion}}"></script>
+    {{if and .Background .Background.Enabled}}
+    </div>
+    {{end}}
 </body>
 
 </html>
