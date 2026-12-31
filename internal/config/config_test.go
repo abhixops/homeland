@@ -400,6 +400,38 @@ embeds:
 	if cfg.Embeds[2].Height != "384px" || cfg.Embeds[2].IsFullWidth() {
 		t.Errorf("sidebar embed = %+v; want 384px and not full width", cfg.Embeds[2])
 	}
+	if cfg.Embeds[0].ResolvedPlacement() != "full" || cfg.Embeds[2].ResolvedPlacement() != "sidebar" {
+		t.Errorf("legacy placement = %q, %q; want full, sidebar", cfg.Embeds[0].ResolvedPlacement(), cfg.Embeds[2].ResolvedPlacement())
+	}
+}
+
+func TestLoad_EmbedPlacement(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    placement: main
+  - name: Posters
+    url: https://posters.example.uk/
+    placement: MAIN
+    full_width: false
+  - name: Compact
+    url: https://status.example.uk
+    placement: sidebar
+  - name: Banner
+    url: https://banner.example.uk
+    placement: full
+    full_width: false
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"main", "main", "sidebar", "full"}
+	for i, placement := range want {
+		if got := cfg.Embeds[i].ResolvedPlacement(); got != placement {
+			t.Errorf("embed %d placement = %q; want %q", i, got, placement)
+		}
+	}
 }
 
 func TestLoad_RejectsBadEmbeds(t *testing.T) {
@@ -419,6 +451,7 @@ func TestLoad_RejectsBadEmbeds(t *testing.T) {
 		{"bad height", "embeds: [{name: X, url: \"https://ok.example\", height: \"tall\"}]\n", "height"},
 		{"zero height", "embeds: [{name: X, url: \"https://ok.example\", height: \"0\"}]\n", "height"},
 		{"css expression", "embeds: [{name: X, url: \"https://ok.example\", height: \"24rem;background:red\"}]\n", "height"},
+		{"bad placement", "embeds: [{name: X, url: \"https://ok.example\", placement: footer}]\n", "placement"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

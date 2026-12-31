@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional `embeds` section: iframe panels for external `http`/`https` pages,
   with a configurable height (default `24rem`) and full-width or sidebar
   placement. Embeds are not refreshed by the periodic HTMX updates.
+- Embed `placement: main` draws panels under the app groups in a responsive
+  two-column grid. Existing `full_width` configs keep their previous layout.
 
 ## [v2.2.5]
 ### Added

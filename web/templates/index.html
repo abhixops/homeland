@@ -119,9 +119,18 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
             <!-- ── Left: App Grid (3/4 width) ── -->
-            <div class="lg:col-span-3" hx-get="/partial/grid" hx-trigger="every 30s" hx-swap="morph:innerHTML"
-                id="app-grid-container">
-                {{template "app_grid.html" .}}
+            <div class="lg:col-span-3 space-y-8">
+                <div hx-get="/partial/grid" hx-trigger="every 30s" hx-swap="morph:innerHTML"
+                    id="app-grid-container">
+                    {{template "app_grid.html" .}}
+                </div>
+
+                {{/* Main-column embeds sit under the app groups and are not HTMX targets. */}}
+                {{if .MainEmbeds}}
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-2" id="main-embeds">
+                    {{template "embeds.html" .MainEmbeds}}
+                </div>
+                {{end}}
             </div>
 
             <!-- ── Right: Sidebar Widgets (1/4 width) ── -->
