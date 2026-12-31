@@ -89,6 +89,11 @@ groups:
 ```
 
 Changes are auto-detected and applied without restart (everything except `port`).
+The watcher follows the config directory, so an editor or deploy tool that
+replaces the file is still seen, and a single-file Docker bind mount is watched
+directly. If a filesystem event is missed, Homeland also checks the file time
+every couple of seconds. An invalid file is logged and the last good config
+stays in use.
 
 **Background:** optional wallpaper under `settings.background`. Use a plain
 URL or the object form. `blur`, `saturate` and `brightness` follow the
@@ -216,6 +221,34 @@ settings:
 
 In Docker, bind-mount those paths read-only, for example
 `- /mnt/media:/mnt/media:ro`.
+
+**Header and icons:** these settings are optional. Leaving them unset keeps
+the current layout.
+
+- `icon_size`: `sm`, `md`, `lg` or `xl` for app and bookmark icons. `lg` is
+  about 48px. Default `md`.
+- `icon_background`: `false` removes the rounded tile behind those icons.
+- `logo_size`: `sm`, `md`, `lg` or `xl` for the header logo. Default `md`.
+- `card_opacity`: `0`–`100`, how opaque app cards and bookmark tiles are.
+  Lower values let a background image show through. About `15` matches a
+  translucent Homepage card. Unset keeps the current card background.
+- `hide_search`: `true` hides the search box and turns off the `/` shortcut.
+- `hide_theme_toggle` and `hide_reload`: hide those header buttons.
+- `metrics_position`: `below` (default) keeps the metrics strip under the
+  header. `header` puts the meters on the title row, right-aligned. They
+  still refresh every 10 seconds and wrap on a narrow screen.
+
+```yaml
+settings:
+  icon_size: lg
+  icon_background: false
+  logo_size: lg
+  card_opacity: 15
+  hide_search: true
+  hide_theme_toggle: true
+  hide_reload: true
+  metrics_position: header
+```
 
 ---
 

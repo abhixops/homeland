@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional `settings.disks` adds extra mounts to the top metrics bar.
   A missing or unmounted path shows as unavailable. `settings.disk_label`
   renames the built-in root meter and defaults to `Disk`.
+- Optional header and icon settings: `icon_size`, `icon_background`,
+  `logo_size`, `hide_search`, `hide_theme_toggle`, `hide_reload`,
+  `metrics_position` and `card_opacity`. Unset values keep the current look.
+- Config changes are also picked up by polling the file time, so atomic
+  replaces and Docker bind mounts still reload. An invalid file keeps the
+  last good config.
 
 ## [v2.2.5]
 ### Added

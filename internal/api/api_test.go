@@ -591,3 +591,50 @@ func TestMetricsPartialExtraDisks(t *testing.T) {
 		t.Error("root meter still labelled Disk")
 	}
 }
+
+func TestIndexAppearanceSettings(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "homepage.yaml")
+	yaml := `
+settings:
+  title: "Test Lab"
+  icon_size: lg
+  logo_size: lg
+  icon_background: false
+  card_opacity: 15
+  hide_search: true
+  hide_theme_toggle: true
+  hide_reload: true
+  metrics_position: header
+groups:
+  - name: Media
+    apps:
+      - name: Jellyfin
+        url: http://127.0.0.1:1
+`
+	if err := os.WriteFile(cfgPath, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := config.NewManager(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(mgr, health.NewChecker(30, 1), icons.NewFetcher(t.TempDir()), nil,
+		metrics.NewCollector(10, nil), filepath.Join("..", "..", "web", "templates"))
+	app := fiber.New()
+	h.RegisterRoutes(app)
+
+	status, body := get(t, app, fiber.MethodGet, "/")
+	if status != 200 {
+		t.Fatalf("status = %d", status)
+	}
+	for _, want := range []string{"icon-lg", "header-logo-lg", "icons-plain", "has-card-opacity", "--card-alpha: 0.15", "metrics-header", `id="metrics-widget"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index missing %q", want)
+		}
+	}
+	for _, absent := range []string{`id="search-input"`, "Toggle dark mode", "Reload configuration", "border-t border-surface-200/70"} {
+		if strings.Contains(body, absent) {
+			t.Errorf("index still contains %q", absent)
+		}
+	}
+}

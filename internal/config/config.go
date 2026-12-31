@@ -104,17 +104,40 @@ type Bookmark struct {
 // Settings holds global application settings.
 type Settings struct {
 	Background *Background `yaml:"background"`
+	// IconBackground draws the rounded tile behind app and bookmark icons.
+	// Omitted keeps the current tile. False removes the tile and its ring.
+	IconBackground *bool `yaml:"icon_background"`
+	// CardOpacity sets how opaque app cards and bookmark tiles are, from 0
+	// to 100. Omitted keeps the current card background.
+	CardOpacity *int `yaml:"card_opacity"`
 	// Disks are extra mounts shown beside the root disk meter.
 	Disks []DiskCfg `yaml:"disks"`
 	Title string    `yaml:"title"`
 	Theme string    `yaml:"theme"`
 	// DiskLabel is the caption of the built-in root disk meter.
 	// Empty becomes "Disk" so existing configs keep the old label.
-	DiskLabel   string    `yaml:"disk_label"`
-	Notify      NotifyCfg `yaml:"notify"`
-	Auth        AuthCfg   `yaml:"auth"`
-	HealthCheck HealthCfg `yaml:"health_check"`
-	Port        int       `yaml:"port"`
+	DiskLabel string `yaml:"disk_label"`
+	// IconSize is sm, md, lg or xl. Empty becomes md, the current size.
+	IconSize string `yaml:"icon_size"`
+	// LogoSize is sm, md, lg or xl. Empty becomes md, the current header logo.
+	LogoSize string `yaml:"logo_size"`
+	// MetricsPosition is below (the current strip) or header (same row as the title).
+	MetricsPosition string    `yaml:"metrics_position"`
+	Notify          NotifyCfg `yaml:"notify"`
+	Auth            AuthCfg   `yaml:"auth"`
+	HealthCheck     HealthCfg `yaml:"health_check"`
+	Port            int       `yaml:"port"`
+	// HideSearch removes the search box and turns off the / shortcut.
+	HideSearch bool `yaml:"hide_search"`
+	// HideThemeToggle removes the dark-mode button.
+	HideThemeToggle bool `yaml:"hide_theme_toggle"`
+	// HideReload removes the reload-config button. File watching still reloads.
+	HideReload bool `yaml:"hide_reload"`
+}
+
+// ShowIconBackground reports whether icons keep their rounded tile.
+func (s Settings) ShowIconBackground() bool {
+	return s.IconBackground == nil || *s.IconBackground
 }
 
 // DiskCfg is one extra filesystem in the top metrics bar.
@@ -204,11 +227,13 @@ type HealthCheck struct {
 type Manager struct {
 	config   *Config
 	watcher  *fsnotify.Watcher
+	stopPoll chan struct{}
 	filePath string
 	// onChange callbacks are invoked after reload.
-	onChange []func(*Config)
-	mu       sync.RWMutex
-	stopOnce sync.Once
+	onChange  []func(*Config)
+	pollEvery time.Duration
+	mu        sync.RWMutex
+	stopOnce  sync.Once
 }
 
 // Load reads and parses the YAML config file at path, returning the
@@ -272,82 +297,140 @@ func (m *Manager) Reload() error {
 	return nil
 }
 
-// Watch starts an fsnotify watcher on the config file. When the file is
-// written or re-created the config is reloaded and onChange (plus any
-// OnChange callbacks) is called with the new *Config. If the new file is invalid the old config is
-// kept and onChange is not called. Includes a 500ms debounce to handle
-// spurious events from Docker bind-mounts or atomic saves.
+// Watch reloads the config when the file changes. It watches the directory,
+// because editors and deploy tools often replace the file, and also the file
+// itself, because a single-file Docker bind mount does not always notify the
+// directory. A mtime poll covers missed events. Changes are debounced.
+// If the new file is invalid the old config is kept and the error is logged.
 func (m *Manager) Watch(onChange func(*Config)) error {
+	configFile := filepath.Clean(m.filePath)
+	m.stopOnce = sync.Once{}
+	m.stopPoll = make(chan struct{})
+
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
-		return fmt.Errorf("config: create watcher: %w", err)
-	}
-	// Watch the directory, because editors often save by replacing the file and
-	// a watch on the file itself is lost with the old copy. Also watch the file,
-	// because writes to a single-file Docker bind mount are not reported on the
-	// directory.
-	configFile := filepath.Clean(m.filePath)
-	for _, path := range []string{filepath.Dir(configFile), configFile} {
-		if err := w.Add(path); err != nil {
-			w.Close()
-			return fmt.Errorf("config: watch %s: %w", path, err)
+		log.Printf("[config] file watch unavailable, polling %s: %v", configFile, err)
+	} else {
+		// Directory watch survives atomic replace. File watch covers bind mounts.
+		for _, path := range []string{filepath.Dir(configFile), configFile} {
+			if err := w.Add(path); err != nil {
+				w.Close()
+				log.Printf("[config] cannot watch %s, polling instead: %v", path, err)
+				w = nil
+				break
+			}
 		}
 	}
 	m.watcher = w
-	m.stopOnce = sync.Once{} // reset for a fresh watcher
 
-	go func() {
-		var debounce *time.Timer
-		for {
-			select {
-			case event, ok := <-w.Events:
-				if !ok {
-					return
-				}
-				if filepath.Clean(event.Name) != configFile {
-					continue
-				}
-				if event.Op&(fsnotify.Write|fsnotify.Create) != 0 {
-					// Debounce: reset timer on each event, only fire after 500ms of quiet
+	var stampMu sync.Mutex
+	stamp := fileStamp(configFile)
+	reload := func() {
+		stampMu.Lock()
+		stamp = fileStamp(configFile)
+		stampMu.Unlock()
+		log.Printf("[config] detected change in %s, reloading...", m.filePath)
+		cfg, err := Load(m.filePath)
+		if err != nil {
+			log.Printf("[config] reload error: %v", err)
+			return
+		}
+		m.mu.Lock()
+		m.config = cfg
+		callbacks := slices.Clone(m.onChange)
+		m.mu.Unlock()
+		if onChange != nil {
+			onChange(cfg)
+		}
+		for _, fn := range callbacks {
+			fn(cfg)
+		}
+	}
+
+	if w != nil {
+		go func() {
+			var debounce *time.Timer
+			for {
+				select {
+				case event, ok := <-w.Events:
+					if !ok {
+						return
+					}
+					if filepath.Clean(event.Name) != configFile {
+						continue
+					}
+					if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename|fsnotify.Remove) == 0 {
+						continue
+					}
+					// The file watch is lost when the inode is replaced. Put it back.
+					_ = w.Add(configFile)
 					if debounce != nil {
 						debounce.Stop()
 					}
-					debounce = time.AfterFunc(500*time.Millisecond, func() {
-						log.Printf("[config] detected change in %s, reloading...", m.filePath)
-						cfg, err := Load(m.filePath)
-						if err != nil {
-							log.Printf("[config] reload error: %v", err)
-							return
-						}
-						m.mu.Lock()
-						m.config = cfg
-						callbacks := slices.Clone(m.onChange)
-						m.mu.Unlock()
-						if onChange != nil {
-							onChange(cfg)
-						}
-						for _, fn := range callbacks {
-							fn(cfg)
-						}
-					})
+					debounce = time.AfterFunc(500*time.Millisecond, reload)
+				case err, ok := <-w.Errors:
+					if !ok {
+						return
+					}
+					log.Printf("[config] watcher error: %v", err)
 				}
-			case err, ok := <-w.Errors:
-				if !ok {
-					return
-				}
-				log.Printf("[config] watcher error: %v", err)
 			}
-		}
-	}()
+		}()
+	}
+
+	every := m.pollEvery
+	if every <= 0 {
+		every = 2 * time.Second
+	}
+	go m.pollConfig(every, func() string {
+		stampMu.Lock()
+		defer stampMu.Unlock()
+		return stamp
+	}, func(next string) {
+		stampMu.Lock()
+		stamp = next
+		stampMu.Unlock()
+	}, reload)
 	return nil
 }
 
-// StopWatch closes the fsnotify watcher, causing the Watch goroutine
-// to exit. It is safe to call multiple times.
+// pollConfig reloads when the config file's mtime or size changes and the
+// filesystem watcher missed the event.
+func (m *Manager) pollConfig(every time.Duration, current func() string, set func(string), reload func()) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-m.stopPoll:
+			return
+		case <-ticker.C:
+			next := fileStamp(m.filePath)
+			if next == "" || next == current() {
+				continue
+			}
+			set(next)
+			reload()
+		}
+	}
+}
+
+func fileStamp(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size())
+}
+
+// StopWatch closes the fsnotify watcher and the mtime poller.
+// It is safe to call multiple times.
 func (m *Manager) StopWatch() {
 	m.stopOnce.Do(func() {
 		if m.watcher != nil {
 			m.watcher.Close()
+		}
+		if m.stopPoll != nil {
+			close(m.stopPoll)
 		}
 	})
 }
@@ -387,6 +470,18 @@ func applyDefaults(cfg *Config) {
 	cfg.Settings.DiskLabel = strings.TrimSpace(cfg.Settings.DiskLabel)
 	if cfg.Settings.DiskLabel == "" {
 		cfg.Settings.DiskLabel = "Disk"
+	}
+	cfg.Settings.IconSize = strings.ToLower(strings.TrimSpace(cfg.Settings.IconSize))
+	if cfg.Settings.IconSize == "" {
+		cfg.Settings.IconSize = "md"
+	}
+	cfg.Settings.LogoSize = strings.ToLower(strings.TrimSpace(cfg.Settings.LogoSize))
+	if cfg.Settings.LogoSize == "" {
+		cfg.Settings.LogoSize = "md"
+	}
+	cfg.Settings.MetricsPosition = strings.ToLower(strings.TrimSpace(cfg.Settings.MetricsPosition))
+	if cfg.Settings.MetricsPosition == "" {
+		cfg.Settings.MetricsPosition = "below"
 	}
 	for i := range cfg.Settings.Disks {
 		d := &cfg.Settings.Disks[i]
@@ -465,7 +560,30 @@ func validate(cfg *Config) error {
 	if err := validateDisks(cfg.Settings.Disks); err != nil {
 		return err
 	}
+	if err := validateChoice("settings.icon_size", cfg.Settings.IconSize, "sm", "md", "lg", "xl"); err != nil {
+		return err
+	}
+	if err := validateChoice("settings.logo_size", cfg.Settings.LogoSize, "sm", "md", "lg", "xl"); err != nil {
+		return err
+	}
+	if err := validateChoice("settings.metrics_position", cfg.Settings.MetricsPosition, "below", "header"); err != nil {
+		return err
+	}
+	if cfg.Settings.CardOpacity != nil {
+		if n := *cfg.Settings.CardOpacity; n < 0 || n > 100 {
+			return fmt.Errorf("settings.card_opacity must be between 0 and 100, got %d", n)
+		}
+	}
 	return nil
+}
+
+func validateChoice(name, value string, allowed ...string) error {
+	for _, option := range allowed {
+		if value == option {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s must be one of %s, got %q", name, strings.Join(allowed, ", "), value)
 }
 
 // validateDisks requires each extra disk to have an absolute path.

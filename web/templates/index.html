@@ -15,6 +15,7 @@
     <link rel="icon" type="image/x-icon" href="/static/assets/favicon.ico">
     <!-- Tailwind CSS (compiled) -->
     <link rel="stylesheet" href="/static/css/tailwind.css?v={{.AssetVersion}}">
+    {{/* Keep dynamic appearance classes in the stylesheet: icon-sm icon-md icon-lg icon-xl header-logo-sm header-logo-md header-logo-lg header-logo-xl icons-plain has-card-opacity metrics-header */}}
 
     <!-- Server-side theme preference -->
     <meta name="theme" content="{{.Theme}}">
@@ -29,7 +30,8 @@
 </head>
 
 <body
-    class="bg-[#e8ecf2] dark:bg-[#151b2b] text-surface-800 dark:text-surface-100 font-sans min-h-screen transition-colors duration-300{{if and .Background .Background.Enabled}} has-background{{end}}"
+    class="bg-[#e8ecf2] dark:bg-[#151b2b] text-surface-800 dark:text-surface-100 font-sans min-h-screen transition-colors duration-300 icon-{{.IconSize}}{{if and .Background .Background.Enabled}} has-background{{end}}{{if not .IconBackground}} icons-plain{{end}}{{if .CardOpacitySet}} has-card-opacity{{end}}"
+    {{if .CardOpacitySet}}style="{{.CardOpacityStyle}}"{{end}}
     hx-ext="morph">
 
     {{if and .Background .Background.Enabled}}
@@ -41,13 +43,14 @@
     <header
         class="sticky top-0 z-50 border-b border-surface-200 bg-[#f3f5f9]/85 backdrop-blur-xl dark:border-white/[0.09] dark:bg-[#151b2b]/75">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 py-2.5 sm:h-14 sm:flex-nowrap sm:py-0">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 py-2.5 {{if and (eq .LogoSize "md") (ne .MetricsPosition "header")}}sm:h-14 sm:flex-nowrap sm:py-0{{end}}">
                 <!-- Logo / Title -->
                 <a href="/" class="flex items-center gap-2.5 shrink-0">
-                    <img src="/static/assets/logo.png" alt="" class="w-7 h-7 rounded-lg ring-1 ring-black/5 dark:ring-white/10">
+                    <img src="/static/assets/logo.png" alt="" class="header-logo-{{.LogoSize}} rounded-lg ring-1 ring-black/5 dark:ring-white/10">
                     <h1 class="text-[15px] font-semibold tracking-tight text-surface-900 dark:text-white">{{.Title}}</h1>
                 </a>
 
+                {{if not .HideSearch}}
                 <!-- Search Bar (its own row on small screens) -->
                 <div class="relative order-last w-full sm:order-none sm:w-auto sm:max-w-md sm:flex-1">
                     <input type="text" id="search-input" name="q" placeholder="Search apps and bookmarks"
@@ -66,9 +69,19 @@
                         class="hidden sm:block absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-surface-200 px-1.5 text-[11px] font-medium text-surface-400 dark:border-white/10">/</kbd>
                     <div id="search-results" class="absolute mt-2 w-full z-50"></div>
                 </div>
+                {{end}}
 
+                {{if eq .MetricsPosition "header"}}
+                <div class="metrics-header order-last w-full min-w-0 sm:order-none sm:ml-auto sm:w-auto sm:flex-1"
+                    hx-get="/partial/metrics" hx-trigger="every 10s" hx-swap="morph:innerHTML" id="metrics-widget">
+                    {{template "metrics.html" .}}
+                </div>
+                {{end}}
+
+                {{if or (not .HideThemeToggle) (not .HideReload)}}
                 <!-- Right controls -->
                 <div class="flex items-center gap-1 shrink-0">
+                    {{if not .HideThemeToggle}}
                     <!-- Dark mode toggle -->
                     <button type="button" @click="$store.darkMode.toggle()" class="icon-btn" title="Toggle dark mode"
                         aria-label="Toggle dark mode">
@@ -83,7 +96,9 @@
                                 d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
                         </svg>
                     </button>
+                    {{end}}
 
+                    {{if not .HideReload}}
                     <!-- Reload config -->
                     <button type="button" x-data="reloadButton()" @click="reload()" :disabled="busy"
                         class="icon-btn disabled:cursor-wait"
@@ -96,10 +111,13 @@
                                 d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
                     </button>
+                    {{end}}
                 </div>
+                {{end}}
             </div>
         </div>
 
+        {{if ne .MetricsPosition "header"}}
         <!-- Live system metrics -->
         <div class="border-t border-surface-200/70 dark:border-white/[0.08]">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2"
@@ -107,6 +125,7 @@
                 {{template "metrics.html" .}}
             </div>
         </div>
+        {{end}}
     </header>
 
     <!-- ── Main Content ── -->

@@ -144,29 +144,38 @@ func (h *Handler) handleIndex(c *fiber.Ctx) error {
 
 	now := time.Now()
 	data := fiber.Map{
-		"Title":           cfg.Settings.Title,
-		"Theme":           cfg.Settings.Theme,
-		"Groups":          groups,
-		"ShowHistory":     cfg.Settings.HealthCheck.ShowHistory,
-		"Summary":         summarize(healthMap),
-		"HealthMap":       healthMap,
-		"IconMap":         iconMap,
-		"Calendar":        h.buildCalendar(now),
-		"CurrentDate":     now.Format("January 2, 2006"),
-		"MonthYear":       now.Format("January 2006"),
-		"Metrics":         h.MetricsCollect.Get(),
-		"Year":            now.Year(),
-		"Version":         h.Version,
-		"AssetVersion":    h.AssetVersion,
-		"Bookmarks":       cfg.Bookmarks,
-		"BookmarkIconMap": h.bookmarkIcons(cfg),
-		"Embeds":          cfg.Embeds,
-		"SidebarEmbeds":   embedsByPlacement(cfg.Embeds, "sidebar"),
-		"MainEmbeds":      embedsByPlacement(cfg.Embeds, "main"),
-		"EmbedsTitle":     cfg.EmbedsTitle,
-		"FullWidthEmbeds": embedsByPlacement(cfg.Embeds, "full"),
-		"Background":      cfg.Settings.Background,
-		"BackgroundCSS":   backgroundStyle(cfg.Settings.Background),
+		"Title":            cfg.Settings.Title,
+		"Theme":            cfg.Settings.Theme,
+		"Groups":           groups,
+		"ShowHistory":      cfg.Settings.HealthCheck.ShowHistory,
+		"Summary":          summarize(healthMap),
+		"HealthMap":        healthMap,
+		"IconMap":          iconMap,
+		"Calendar":         h.buildCalendar(now),
+		"CurrentDate":      now.Format("January 2, 2006"),
+		"MonthYear":        now.Format("January 2006"),
+		"Metrics":          h.MetricsCollect.Get(),
+		"Year":             now.Year(),
+		"Version":          h.Version,
+		"AssetVersion":     h.AssetVersion,
+		"Bookmarks":        cfg.Bookmarks,
+		"BookmarkIconMap":  h.bookmarkIcons(cfg),
+		"Embeds":           cfg.Embeds,
+		"SidebarEmbeds":    embedsByPlacement(cfg.Embeds, "sidebar"),
+		"MainEmbeds":       embedsByPlacement(cfg.Embeds, "main"),
+		"EmbedsTitle":      cfg.EmbedsTitle,
+		"FullWidthEmbeds":  embedsByPlacement(cfg.Embeds, "full"),
+		"Background":       cfg.Settings.Background,
+		"BackgroundCSS":    backgroundStyle(cfg.Settings.Background),
+		"IconSize":         cfg.Settings.IconSize,
+		"LogoSize":         cfg.Settings.LogoSize,
+		"IconBackground":   cfg.Settings.ShowIconBackground(),
+		"HideSearch":       cfg.Settings.HideSearch,
+		"HideThemeToggle":  cfg.Settings.HideThemeToggle,
+		"HideReload":       cfg.Settings.HideReload,
+		"MetricsPosition":  cfg.Settings.MetricsPosition,
+		"CardOpacitySet":   cfg.Settings.CardOpacity != nil,
+		"CardOpacityStyle": cardOpacityStyle(cfg.Settings.CardOpacity),
 	}
 
 	// Always revalidate the page so it picks up new asset URLs after an upgrade.
@@ -333,6 +342,15 @@ func backgroundStyle(bg *config.Background) backgroundCSS {
 		filter = template.CSS("-webkit-backdrop-filter: " + f + "; backdrop-filter: " + f)
 	}
 	return backgroundCSS{Layer: template.CSS(layer), Filter: filter}
+}
+
+// cardOpacityStyle sets the card background alpha. The value is a number from
+// config validation, so it is safe to emit as CSS.
+func cardOpacityStyle(opacity *int) template.CSS {
+	if opacity == nil {
+		return ""
+	}
+	return template.CSS(fmt.Sprintf("--card-alpha: %.2f", float64(*opacity)/100))
 }
 
 func embedsByPlacement(embeds []config.Embed, placement string) []config.Embed {

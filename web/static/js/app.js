@@ -85,14 +85,13 @@ function reloadButton() {
 
 // ── Keyboard Shortcuts ──
 document.addEventListener('keydown', (e) => {
-    // "/" to focus search bar
+    // "/" focuses the search bar when it is shown.
     if (e.key === '/' && !isInputFocused()) {
-        e.preventDefault();
         const searchInput = document.getElementById('search-input');
-        if (searchInput) {
-            searchInput.focus();
-            searchInput.select();
-        }
+        if (!searchInput) return;
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
     }
 });
 
