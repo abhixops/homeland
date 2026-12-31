@@ -15,6 +15,7 @@ A lightweight, self-hosted homepage dashboard for homelab environments. Built wi
 - **Docker Auto-Discovery** — Automatically detects running containers via Docker labels
 - **System Metrics** — CPU, memory, disk, uptime, and container count widgets
 - **Calendar Widget** — Minimal current month calendar with today highlighted
+- **Embeds** — Optional iframe panels for external pages such as poster or status displays
 - **Instant Search** — Fuzzy search over apps and bookmarks: `/` to focus, arrow keys to move, Enter to open
 - **Dark Mode** — Beautiful dark theme with toggle and persistence
 - **Hot Reload** — Config changes apply without restart
@@ -87,6 +88,27 @@ groups:
 ```
 
 Changes are auto-detected and applied without restart (everything except `port`).
+
+**Embeds:** show an external page in a panel. Only `http` and `https` URLs
+are accepted. `height` is a CSS length (default `24rem`). Embeds span the
+page below the app grid unless `full_width: false`, which places them in
+the sidebar. They are drawn with the page itself, so the periodic HTMX
+refreshes do not reload the iframes. Reload the page after a config change
+to pick up embed edits.
+
+```yaml
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    height: 24rem          # optional; default 24rem
+  - name: Posters
+    url: https://posters.example.uk/
+    height: 24rem
+  - name: Status
+    url: https://status.example.uk
+    height: 16rem
+    full_width: false      # sidebar instead of full width
+```
 
 **Health checks:** by default a check requests the app's `url` plus `endpoint`
 and any 200–399 response counts as up. These options adjust that:

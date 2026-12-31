@@ -1,0 +1,18 @@
+{{define "embeds.html"}}
+{{range $i, $embed := .}}
+<div class="panel overflow-hidden p-0" id="embed-{{$i}}-{{$embed.Name}}">
+    <div class="flex items-center justify-between gap-3 px-5 py-3">
+        <h3 class="panel-title truncate">{{$embed.Name}}</h3>
+        <a href="{{$embed.URL}}" target="_blank" rel="noopener noreferrer"
+            class="shrink-0 text-[11px] font-medium text-surface-500 hover:text-homeland-500 dark:text-surface-400 dark:hover:text-homeland-400">
+            Open
+        </a>
+    </div>
+    <iframe src="{{$embed.URL}}" title="{{$embed.Name}}" loading="lazy"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+        referrerpolicy="strict-origin-when-cross-origin"
+        class="block w-full border-0 bg-white dark:bg-[#151b2b]"
+        style="height: {{$embed.Height}}"></iframe>
+</div>
+{{end}}
+{{end}}

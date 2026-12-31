@@ -4,9 +4,13 @@ package config
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,11 +18,34 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// defaultEmbedHeight is used when an embed omits height. 24rem matches
+// gethomepage's h-96 iframe widget.
+const defaultEmbedHeight = "24rem"
+
+// embedHeightPattern accepts a positive CSS length such as 24rem, 384px or 50vh.
+var embedHeightPattern = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(px|rem|em|vh|%)$`)
+
 // Config is the top-level configuration structure parsed from homepage.yaml.
 type Config struct {
 	Groups    []Group         `yaml:"groups"`
 	Bookmarks []BookmarkGroup `yaml:"bookmarks"`
+	Embeds    []Embed         `yaml:"embeds"`
 	Settings  Settings        `yaml:"settings"`
+}
+
+// Embed is an external page shown in an iframe on the dashboard.
+type Embed struct {
+	Name   string `yaml:"name"`
+	URL    string `yaml:"url"`
+	Height string `yaml:"height"` // CSS length; empty becomes defaultEmbedHeight
+	// FullWidth places the panel across the page below the app grid.
+	// Omitted or true uses that layout; false puts the panel in the sidebar.
+	FullWidth *bool `yaml:"full_width"`
+}
+
+// IsFullWidth reports whether the embed should span the page. The default is true.
+func (e Embed) IsFullWidth() bool {
+	return e.FullWidth == nil || *e.FullWidth
 }
 
 // BookmarkGroup represents a named group of bookmark links.
@@ -307,6 +334,19 @@ func applyDefaults(cfg *Config) {
 	if cfg.Settings.Notify.FailureThreshold == 0 {
 		cfg.Settings.Notify.FailureThreshold = 3
 	}
+	for i := range cfg.Embeds {
+		e := &cfg.Embeds[i]
+		e.Name = strings.TrimSpace(e.Name)
+		e.URL = strings.TrimSpace(e.URL)
+		e.Height = strings.TrimSpace(e.Height)
+		if e.Height == "" {
+			e.Height = defaultEmbedHeight
+			continue
+		}
+		if n, err := strconv.Atoi(e.Height); err == nil && n > 0 {
+			e.Height = strconv.Itoa(n) + "px"
+		}
+	}
 }
 
 // validate rejects settings the app cannot run with. It runs after
@@ -332,6 +372,48 @@ func validate(cfg *Config) error {
 				return fmt.Errorf("app %q: healthcheck.%w", app.Name, err)
 			}
 		}
+	}
+	for i, e := range cfg.Embeds {
+		if e.Name == "" {
+			return fmt.Errorf("embeds[%d]: name is required", i)
+		}
+		if err := validateEmbedURL(e.URL); err != nil {
+			return fmt.Errorf("embeds[%d] %q: %w", i, e.Name, err)
+		}
+		if err := validateEmbedHeight(e.Height); err != nil {
+			return fmt.Errorf("embeds[%d] %q: height: %w", i, e.Name, err)
+		}
+	}
+	return nil
+}
+
+// validateEmbedURL allows only absolute http and https URLs.
+func validateEmbedURL(raw string) error {
+	if raw == "" {
+		return fmt.Errorf("url is required")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("url %q is invalid: %w", raw, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("url %q must use http or https", raw)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("url %q must include a host", raw)
+	}
+	return nil
+}
+
+// validateEmbedHeight accepts a CSS length produced by applyDefaults.
+func validateEmbedHeight(height string) error {
+	m := embedHeightPattern.FindStringSubmatch(height)
+	if m == nil {
+		return fmt.Errorf("%q is not a CSS length such as 24rem or 384px", height)
+	}
+	n, err := strconv.ParseFloat(m[1], 64)
+	if err != nil || n <= 0 {
+		return fmt.Errorf("%q must be positive", height)
 	}
 	return nil
 }

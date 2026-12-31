@@ -138,8 +138,23 @@
                     {{template "bookmarks.html" .}}
                 </div>
                 {{end}}
+
+                {{/* Sidebar embeds are rendered once with the page so periodic
+                     HTMX refreshes never reload the iframes. */}}
+                {{if .SidebarEmbeds}}
+                <div class="space-y-5" id="sidebar-embeds">
+                    {{template "embeds.html" .SidebarEmbeds}}
+                </div>
+                {{end}}
             </aside>
         </div>
+
+        {{/* Full-width embeds sit below the grid. They are not HTMX targets. */}}
+        {{if .FullWidthEmbeds}}
+        <section class="mt-8 space-y-5" id="embeds">
+            {{template "embeds.html" .FullWidthEmbeds}}
+        </section>
+        {{end}}
     </main>
 
     <!-- ── Footer ── -->
