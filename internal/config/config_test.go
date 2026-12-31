@@ -403,6 +403,36 @@ embeds:
 	if cfg.Embeds[0].ResolvedPlacement() != "full" || cfg.Embeds[2].ResolvedPlacement() != "sidebar" {
 		t.Errorf("legacy placement = %q, %q; want full, sidebar", cfg.Embeds[0].ResolvedPlacement(), cfg.Embeds[2].ResolvedPlacement())
 	}
+	if !cfg.Embeds[0].ShowHeader() {
+		t.Error("embed header should be shown by default")
+	}
+}
+
+func TestLoad_EmbedHeader(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+embeds_header: false
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+  - name: Status
+    url: https://status.example.uk
+    header: true
+  - name: Posters
+    url: https://posters.example.uk/
+    header: false
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Embeds[0].ShowHeader() {
+		t.Error("embeds_header: false should hide the default header")
+	}
+	if !cfg.Embeds[1].ShowHeader() {
+		t.Error("per-embed header: true should override embeds_header: false")
+	}
+	if cfg.Embeds[2].ShowHeader() {
+		t.Error("per-embed header: false should hide the header")
+	}
 }
 
 func TestLoad_Background(t *testing.T) {

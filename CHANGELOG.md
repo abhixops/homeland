@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `placement: main` embeds, with a count of those panels.
 - Optional `settings.background` shows a fixed cover image, with the same
   `blur`, `saturate`, `brightness` and `opacity` fields as Homepage.
+- Embed `header: false` hides the name and Open link so the iframe fills
+  the card. `embeds_header` sets the default for every embed.
 
 ## [v2.2.5]
 ### Added

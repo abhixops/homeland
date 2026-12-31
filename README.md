@@ -120,21 +120,27 @@ the page below the grid and sidebar. `sidebar` stacks them in the sidebar.
 If `placement` is omitted, `full_width` still applies: the default is full
 width, and `full_width: false` uses the sidebar. Optional `embeds_title`
 adds a collapsible group-style heading above the main-column embeds, with
-a count of those panels. Leave it unset for no heading. They are drawn
+a count of those panels. Leave it unset for no heading. Each embed shows
+a header with its name and an Open link. Set `header: false` on an embed,
+or `embeds_header: false` as the default, to let the iframe fill the card.
+The configured `height` is still the iframe height. They are drawn
 with the page itself, so the periodic HTMX refreshes do not reload the
 iframes. Reload the page after a config change to pick up embed edits.
 
 ```yaml
 embeds_title: Posters    # optional heading above placement: main embeds
+embeds_header: false     # optional; hide the per-embed name and Open link
 embeds:
   - name: Now Playing
     url: https://playing.example.uk
-    height: 24rem          # optional; default 24rem
+    height: 27rem          # optional; default 24rem
     placement: main        # under the app groups, side by side on wide screens
+    header: false          # iframe fills the card
   - name: Posters
     url: https://posters.example.uk/
-    height: 24rem
+    height: 27rem
     placement: main
+    header: false
   - name: Status
     url: https://status.example.uk
     height: 16rem

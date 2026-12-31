@@ -371,6 +371,62 @@ embeds:
 	if strings.Contains(body, `id="main-embeds-section"`) {
 		t.Fatal("main embeds heading rendered without embeds_title")
 	}
+	if !strings.Contains(body, "Open") || !strings.Contains(body, `class="panel-title`) {
+		t.Fatal("default embed header is missing the name or Open link")
+	}
+}
+
+func TestIndexHidesEmbedHeader(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := testConfig + `
+embeds_title: Posters
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    height: 27rem
+    placement: main
+    header: false
+  - name: Posters
+    url: https://posters.example.uk/
+    height: 27rem
+    placement: main
+    header: false
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatalf("reload status = %d: %s", status, body)
+	}
+
+	_, body := get(t, app, fiber.MethodGet, "/")
+	for _, want := range []string{
+		`id="main-embeds"`,
+		`title="Now Playing"`,
+		`title="Posters"`,
+		`style="height: 27rem"`,
+		`class="panel overflow-hidden p-0"`,
+		`src="https://playing.example.uk"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page missing %q", want)
+		}
+	}
+	mainStart := strings.Index(body, `id="main-embeds"`)
+	asideStart := strings.Index(body, `<aside`)
+	if mainStart < 0 || asideStart < 0 {
+		t.Fatal("main embeds missing")
+	}
+	main := body[mainStart:asideStart]
+	if strings.Contains(main, "Open") || strings.Contains(main, `class="panel-title`) {
+		t.Fatal("headerless embeds still rendered the header bar")
+	}
+	if strings.Contains(main, "hx-get") || strings.Contains(main, "hx-trigger") {
+		t.Fatal("headerless embeds must not be HTMX refresh targets")
+	}
+	if _, partial := get(t, app, fiber.MethodGet, "/partial/grid"); strings.Contains(partial, "<iframe") {
+		t.Fatal("/partial/grid re-rendered an embed iframe")
+	}
 }
 
 func TestIndexRendersMainEmbedsTitle(t *testing.T) {

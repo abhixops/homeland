@@ -173,15 +173,19 @@ bookmarks:
 # height defaults to 24rem. placement is main, sidebar or full.
 # main sits under the app groups (two columns on wide screens).
 # embeds_title, if set, adds a collapsible heading above main embeds.
+# header defaults to true. embeds_header sets the default for every embed.
 # If placement is omitted, full_width defaults to true (below the page);
 # full_width: false places a panel in the sidebar.
 # embeds_title: Posters
+# embeds_header: false
 # embeds:
 #   - name: Now Playing
 #     url: https://playing.example.uk
-#     height: 24rem
+#     height: 27rem
 #     placement: main
+#     header: false
 #   - name: Posters
 #     url: https://posters.example.uk/
-#     height: 24rem
+#     height: 27rem
 #     placement: main
+#     header: false
