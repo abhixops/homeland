@@ -161,8 +161,9 @@ func (h *Handler) handleIndex(c *fiber.Ctx) error {
 		"Bookmarks":       cfg.Bookmarks,
 		"BookmarkIconMap": h.bookmarkIcons(cfg),
 		"Embeds":          cfg.Embeds,
-		"SidebarEmbeds":   sidebarEmbeds(cfg.Embeds),
-		"FullWidthEmbeds": fullWidthEmbeds(cfg.Embeds),
+		"SidebarEmbeds":   embedsByPlacement(cfg.Embeds, "sidebar"),
+		"MainEmbeds":      embedsByPlacement(cfg.Embeds, "main"),
+		"FullWidthEmbeds": embedsByPlacement(cfg.Embeds, "full"),
 	}
 
 	// Always revalidate the page so it picks up new asset URLs after an upgrade.
@@ -310,20 +311,10 @@ func summarize(healthMap map[string]health.Result) healthSummary {
 	return s
 }
 
-func sidebarEmbeds(embeds []config.Embed) []config.Embed {
+func embedsByPlacement(embeds []config.Embed, placement string) []config.Embed {
 	var out []config.Embed
 	for _, e := range embeds {
-		if !e.IsFullWidth() {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
-func fullWidthEmbeds(embeds []config.Embed) []config.Embed {
-	var out []config.Embed
-	for _, e := range embeds {
-		if e.IsFullWidth() {
+		if e.ResolvedPlacement() == placement {
 			out = append(out, e)
 		}
 	}

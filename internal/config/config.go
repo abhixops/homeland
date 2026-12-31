@@ -38,14 +38,36 @@ type Embed struct {
 	Name   string `yaml:"name"`
 	URL    string `yaml:"url"`
 	Height string `yaml:"height"` // CSS length; empty becomes defaultEmbedHeight
+	// Placement is "main", "sidebar" or "full". Empty keeps the older
+	// full_width behavior: full width unless full_width is false.
+	Placement string `yaml:"placement"`
 	// FullWidth places the panel across the page below the app grid.
 	// Omitted or true uses that layout; false puts the panel in the sidebar.
+	// Ignored when placement is set.
 	FullWidth *bool `yaml:"full_width"`
 }
 
-// IsFullWidth reports whether the embed should span the page. The default is true.
+const (
+	embedPlacementMain    = "main"
+	embedPlacementSidebar = "sidebar"
+	embedPlacementFull    = "full"
+)
+
+// ResolvedPlacement returns where the embed is drawn: main, sidebar or full.
+func (e Embed) ResolvedPlacement() string {
+	switch e.Placement {
+	case embedPlacementMain, embedPlacementSidebar, embedPlacementFull:
+		return e.Placement
+	}
+	if e.FullWidth != nil && !*e.FullWidth {
+		return embedPlacementSidebar
+	}
+	return embedPlacementFull
+}
+
+// IsFullWidth reports whether the embed spans the page below the grid.
 func (e Embed) IsFullWidth() bool {
-	return e.FullWidth == nil || *e.FullWidth
+	return e.ResolvedPlacement() == embedPlacementFull
 }
 
 // BookmarkGroup represents a named group of bookmark links.
@@ -339,6 +361,7 @@ func applyDefaults(cfg *Config) {
 		e.Name = strings.TrimSpace(e.Name)
 		e.URL = strings.TrimSpace(e.URL)
 		e.Height = strings.TrimSpace(e.Height)
+		e.Placement = strings.ToLower(strings.TrimSpace(e.Placement))
 		if e.Height == "" {
 			e.Height = defaultEmbedHeight
 			continue
@@ -383,6 +406,9 @@ func validate(cfg *Config) error {
 		if err := validateEmbedHeight(e.Height); err != nil {
 			return fmt.Errorf("embeds[%d] %q: height: %w", i, e.Name, err)
 		}
+		if err := validateEmbedPlacement(e.Placement); err != nil {
+			return fmt.Errorf("embeds[%d] %q: %w", i, e.Name, err)
+		}
 	}
 	return nil
 }
@@ -403,6 +429,15 @@ func validateEmbedURL(raw string) error {
 		return fmt.Errorf("url %q must include a host", raw)
 	}
 	return nil
+}
+
+// validateEmbedPlacement accepts an empty value or main, sidebar or full.
+func validateEmbedPlacement(placement string) error {
+	switch placement {
+	case "", embedPlacementMain, embedPlacementSidebar, embedPlacementFull:
+		return nil
+	}
+	return fmt.Errorf("placement %q must be main, sidebar or full", placement)
 }
 
 // validateEmbedHeight accepts a CSS length produced by applyDefaults.

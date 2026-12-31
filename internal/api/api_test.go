@@ -317,10 +317,63 @@ embeds:
 	}
 }
 
+func TestIndexRendersMainEmbedsUnderAppGrid(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := testConfig + `
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    height: 24rem
+    placement: main
+  - name: Posters
+    url: https://posters.example.uk/
+    height: 24rem
+    placement: main
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatalf("reload status = %d: %s", status, body)
+	}
+
+	_, body := get(t, app, fiber.MethodGet, "/")
+	for _, want := range []string{
+		`id="main-embeds"`,
+		`class="grid grid-cols-1 gap-5 md:grid-cols-2"`,
+		`src="https://playing.example.uk"`,
+		`src="https://posters.example.uk/"`,
+		`title="Now Playing"`,
+		`title="Posters"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page missing %q", want)
+		}
+	}
+	if strings.Contains(body, `id="embeds"`) || strings.Contains(body, `id="sidebar-embeds"`) {
+		t.Fatal("main embeds were also rendered as full-width or sidebar panels")
+	}
+
+	gridStart := strings.Index(body, `id="app-grid-container"`)
+	mainStart := strings.Index(body, `id="main-embeds"`)
+	asideStart := strings.Index(body, `<aside`)
+	if gridStart < 0 || mainStart < 0 || asideStart < 0 || !(gridStart < mainStart && mainStart < asideStart) {
+		t.Fatalf("main embeds are not between the app grid and the sidebar")
+	}
+	grid := body[gridStart:mainStart]
+	if strings.Contains(grid, "<iframe") {
+		t.Fatal("main embeds were placed inside the HTMX app grid")
+	}
+	main := body[mainStart:asideStart]
+	if strings.Contains(main, "hx-get") || strings.Contains(main, "hx-trigger") {
+		t.Fatal("main embeds must not be HTMX refresh targets")
+	}
+}
+
 func TestIndexOmitsEmbedsWhenUnset(t *testing.T) {
 	app, _ := newTestApp(t)
 	_, body := get(t, app, fiber.MethodGet, "/")
-	if strings.Contains(body, "<iframe") || strings.Contains(body, `id="embeds"`) {
+	if strings.Contains(body, "<iframe") || strings.Contains(body, `id="embeds"`) || strings.Contains(body, `id="main-embeds"`) {
 		t.Fatal("index rendered embeds without any configured")
 	}
 }

@@ -163,12 +163,16 @@ bookmarks:
         description: Tech news
 
 # Optional iframe panels. Only http/https URLs are allowed.
-# height defaults to 24rem. full_width defaults to true (below the app grid);
-# set full_width: false to place a panel in the sidebar.
+# height defaults to 24rem. placement is main, sidebar or full.
+# main sits under the app groups (two columns on wide screens).
+# If placement is omitted, full_width defaults to true (below the page);
+# full_width: false places a panel in the sidebar.
 # embeds:
 #   - name: Now Playing
 #     url: https://playing.example.uk
 #     height: 24rem
+#     placement: main
 #   - name: Posters
 #     url: https://posters.example.uk/
 #     height: 24rem
+#     placement: main

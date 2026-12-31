@@ -90,24 +90,29 @@ groups:
 Changes are auto-detected and applied without restart (everything except `port`).
 
 **Embeds:** show an external page in a panel. Only `http` and `https` URLs
-are accepted. `height` is a CSS length (default `24rem`). Embeds span the
-page below the app grid unless `full_width: false`, which places them in
-the sidebar. They are drawn with the page itself, so the periodic HTMX
-refreshes do not reload the iframes. Reload the page after a config change
-to pick up embed edits.
+are accepted. `height` is a CSS length (default `24rem`). `placement` is
+`main`, `sidebar` or `full`. `main` draws the panels under the app groups,
+two columns on wide screens and one column on narrow screens. `full` spans
+the page below the grid and sidebar. `sidebar` stacks them in the sidebar.
+If `placement` is omitted, `full_width` still applies: the default is full
+width, and `full_width: false` uses the sidebar. They are drawn with the
+page itself, so the periodic HTMX refreshes do not reload the iframes.
+Reload the page after a config change to pick up embed edits.
 
 ```yaml
 embeds:
   - name: Now Playing
     url: https://playing.example.uk
     height: 24rem          # optional; default 24rem
+    placement: main        # under the app groups, side by side on wide screens
   - name: Posters
     url: https://posters.example.uk/
     height: 24rem
+    placement: main
   - name: Status
     url: https://status.example.uk
     height: 16rem
-    full_width: false      # sidebar instead of full width
+    full_width: false      # sidebar; same as placement: sidebar
 ```
 
 **Health checks:** by default a check requests the app's `url` plus `endpoint`
