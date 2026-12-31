@@ -30,7 +30,10 @@ type Config struct {
 	Groups    []Group         `yaml:"groups"`
 	Bookmarks []BookmarkGroup `yaml:"bookmarks"`
 	Embeds    []Embed         `yaml:"embeds"`
-	Settings  Settings        `yaml:"settings"`
+	// EmbedsTitle is the optional heading above placement: main embeds.
+	// Empty leaves those panels without a group-style header.
+	EmbedsTitle string   `yaml:"embeds_title"`
+	Settings    Settings `yaml:"settings"`
 }
 
 // Embed is an external page shown in an iframe on the dashboard.
@@ -356,6 +359,7 @@ func applyDefaults(cfg *Config) {
 	if cfg.Settings.Notify.FailureThreshold == 0 {
 		cfg.Settings.Notify.FailureThreshold = 3
 	}
+	cfg.EmbedsTitle = strings.TrimSpace(cfg.EmbedsTitle)
 	for i := range cfg.Embeds {
 		e := &cfg.Embeds[i]
 		e.Name = strings.TrimSpace(e.Name)

@@ -165,8 +165,10 @@ bookmarks:
 # Optional iframe panels. Only http/https URLs are allowed.
 # height defaults to 24rem. placement is main, sidebar or full.
 # main sits under the app groups (two columns on wide screens).
+# embeds_title, if set, adds a collapsible heading above main embeds.
 # If placement is omitted, full_width defaults to true (below the page);
 # full_width: false places a panel in the sidebar.
+# embeds_title: Posters
 # embeds:
 #   - name: Now Playing
 #     url: https://playing.example.uk

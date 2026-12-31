@@ -95,11 +95,14 @@ are accepted. `height` is a CSS length (default `24rem`). `placement` is
 two columns on wide screens and one column on narrow screens. `full` spans
 the page below the grid and sidebar. `sidebar` stacks them in the sidebar.
 If `placement` is omitted, `full_width` still applies: the default is full
-width, and `full_width: false` uses the sidebar. They are drawn with the
-page itself, so the periodic HTMX refreshes do not reload the iframes.
-Reload the page after a config change to pick up embed edits.
+width, and `full_width: false` uses the sidebar. Optional `embeds_title`
+adds a collapsible group-style heading above the main-column embeds, with
+a count of those panels. Leave it unset for no heading. They are drawn
+with the page itself, so the periodic HTMX refreshes do not reload the
+iframes. Reload the page after a config change to pick up embed edits.
 
 ```yaml
+embeds_title: Posters    # optional heading above placement: main embeds
 embeds:
   - name: Now Playing
     url: https://playing.example.uk

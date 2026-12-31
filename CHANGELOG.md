@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   placement. Embeds are not refreshed by the periodic HTMX updates.
 - Embed `placement: main` draws panels under the app groups in a responsive
   two-column grid. Existing `full_width` configs keep their previous layout.
+- Optional `embeds_title` adds a collapsible group-style heading above
+  `placement: main` embeds, with a count of those panels.
 
 ## [v2.2.5]
 ### Added
