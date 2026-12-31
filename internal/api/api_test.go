@@ -568,3 +568,26 @@ func TestCalendarUsesBrowserDate(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricsPartialExtraDisks(t *testing.T) {
+	_, _, h := newTestAppWithHandler(t)
+	h.MetricsCollect.SetDisks("Root", []metrics.ExtraDisk{
+		{Name: "Titan", Path: "/dev/shm"},
+		{Name: "Books", Path: "/no/such/homeland-disk"},
+	})
+	app := fiber.New()
+	h.RegisterRoutes(app)
+
+	status, body := get(t, app, fiber.MethodGet, "/partial/metrics")
+	if status != 200 {
+		t.Fatalf("status = %d", status)
+	}
+	for _, want := range []string{"CPU", "Memory", "Root", "Titan", "Books", "unavailable"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics partial missing %q", want)
+		}
+	}
+	if strings.Contains(body, ">Disk<") {
+		t.Error("root meter still labelled Disk")
+	}
+}

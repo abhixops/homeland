@@ -101,6 +101,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.Settings.Theme != "dark" {
 		t.Errorf("default theme = %q; want dark", cfg.Settings.Theme)
 	}
+	if cfg.Settings.DiskLabel != "Disk" {
+		t.Errorf("default disk_label = %q; want Disk", cfg.Settings.DiskLabel)
+	}
 }
 
 func TestLoad_FileNotFound(t *testing.T) {
@@ -581,6 +584,57 @@ func TestLoad_RejectsBadEmbeds(t *testing.T) {
 		{"zero height", "embeds: [{name: X, url: \"https://ok.example\", height: \"0\"}]\n", "height"},
 		{"css expression", "embeds: [{name: X, url: \"https://ok.example\", height: \"24rem;background:red\"}]\n", "height"},
 		{"bad placement", "embeds: [{name: X, url: \"https://ok.example\", placement: footer}]\n", "placement"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeTempConfig(t, tt.yaml))
+			if err == nil {
+				t.Fatal("expected a config error")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not mention %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoad_Disks(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+settings:
+  disk_label: Root
+  disks:
+    - name: Titan
+      path: /mnt/titan
+    - path: /mnt/books
+    - name: Storage
+      path: /mnt/storage/
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Settings.DiskLabel != "Root" {
+		t.Errorf("disk_label = %q; want Root", cfg.Settings.DiskLabel)
+	}
+	if len(cfg.Settings.Disks) != 3 {
+		t.Fatalf("disks len = %d; want 3", len(cfg.Settings.Disks))
+	}
+	if cfg.Settings.Disks[1].Name != "books" {
+		t.Errorf("default name = %q; want books", cfg.Settings.Disks[1].Name)
+	}
+	if cfg.Settings.Disks[2].Path != "/mnt/storage" {
+		t.Errorf("cleaned path = %q; want /mnt/storage", cfg.Settings.Disks[2].Path)
+	}
+}
+
+func TestLoad_RejectsBadDisks(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"relative", "settings:\n  disks:\n    - name: Titan\n      path: mnt/titan\n", "absolute"},
+		{"missing path", "settings:\n  disks:\n    - name: Titan\n", "path is required"},
+		{"duplicate", "settings:\n  disks:\n    - name: A\n      path: /mnt/a\n    - name: B\n      path: /mnt/a\n", "already used"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

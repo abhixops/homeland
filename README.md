@@ -13,7 +13,7 @@ A lightweight, self-hosted homepage dashboard for homelab environments. Built wi
 - **Health Monitoring** — Real-time HTTP/TCP health checks with status dots, latency/error tooltips, and an optional uptime history bar (last 30 checks, kept across restarts)
 - **Down Alerts** — Optional webhook when an app goes down or recovers (generic JSON or ntfy)
 - **Docker Auto-Discovery** — Automatically detects running containers via Docker labels
-- **System Metrics** — CPU, memory, disk, uptime, and container count widgets
+- **System Metrics** — CPU, memory, disk, optional extra mounts, uptime, and container count widgets
 - **Calendar Widget** — Minimal current month calendar with today highlighted
 - **Embeds** — Optional iframe panels for external pages such as poster or status displays
 - **Background** — Optional wallpaper with the same blur, saturate, brightness and opacity fields as Homepage
@@ -194,6 +194,28 @@ mkdir -p homeland-data && sudo chown 1000:1000 homeland-data
 
 **Disk widget:** shows usage of `/` by default. Set `HOMELAND_DISK_PATH` to
 watch a different mount (inside Docker, bind-mount the host path first).
+The caption defaults to `Disk`. Set `settings.disk_label` to rename it.
+
+**Extra disks:** `settings.disks` adds one meter per mount beside the root
+disk. Each path must be absolute and must be a mount inside the container,
+at the same path as on the host. A missing or unmounted path stays in the
+bar as unavailable. A `disks` entry for the root path is skipped so the
+root meter is not shown twice. An omitted `name` uses the last path segment.
+
+```yaml
+settings:
+  disk_label: Root
+  disks:
+    - name: Titan
+      path: /mnt/titan
+    - name: Books
+      path: /mnt/books
+    - name: Storage
+      path: /mnt/storage
+```
+
+In Docker, bind-mount those paths read-only, for example
+`- /mnt/titan:/mnt/titan:ro`.
 
 ---
 

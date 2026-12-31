@@ -103,13 +103,24 @@ type Bookmark struct {
 
 // Settings holds global application settings.
 type Settings struct {
-	Title       string      `yaml:"title"`
-	Theme       string      `yaml:"theme"`
-	Background  *Background `yaml:"background"`
-	Notify      NotifyCfg   `yaml:"notify"`
-	Auth        AuthCfg     `yaml:"auth"`
-	HealthCheck HealthCfg   `yaml:"health_check"`
-	Port        int         `yaml:"port"`
+	Background *Background `yaml:"background"`
+	// Disks are extra mounts shown beside the root disk meter.
+	Disks []DiskCfg `yaml:"disks"`
+	Title string    `yaml:"title"`
+	Theme string    `yaml:"theme"`
+	// DiskLabel is the caption of the built-in root disk meter.
+	// Empty becomes "Disk" so existing configs keep the old label.
+	DiskLabel   string    `yaml:"disk_label"`
+	Notify      NotifyCfg `yaml:"notify"`
+	Auth        AuthCfg   `yaml:"auth"`
+	HealthCheck HealthCfg `yaml:"health_check"`
+	Port        int       `yaml:"port"`
+}
+
+// DiskCfg is one extra filesystem in the top metrics bar.
+type DiskCfg struct {
+	Name string `yaml:"name"`
+	Path string `yaml:"path"`
 }
 
 // NotifyCfg holds optional webhook alerts for apps going down or recovering.
@@ -373,6 +384,21 @@ func applyDefaults(cfg *Config) {
 	if cfg.Settings.Notify.FailureThreshold == 0 {
 		cfg.Settings.Notify.FailureThreshold = 3
 	}
+	cfg.Settings.DiskLabel = strings.TrimSpace(cfg.Settings.DiskLabel)
+	if cfg.Settings.DiskLabel == "" {
+		cfg.Settings.DiskLabel = "Disk"
+	}
+	for i := range cfg.Settings.Disks {
+		d := &cfg.Settings.Disks[i]
+		d.Name = strings.TrimSpace(d.Name)
+		d.Path = strings.TrimSpace(d.Path)
+		if d.Path != "" {
+			d.Path = filepath.Clean(d.Path)
+		}
+		if d.Name == "" && d.Path != "" {
+			d.Name = filepath.Base(d.Path)
+		}
+	}
 	cfg.EmbedsTitle = strings.TrimSpace(cfg.EmbedsTitle)
 	for i := range cfg.Embeds {
 		e := &cfg.Embeds[i]
@@ -435,6 +461,31 @@ func validate(cfg *Config) error {
 	}
 	if err := validateBackground(cfg.Settings.Background); err != nil {
 		return err
+	}
+	if err := validateDisks(cfg.Settings.Disks); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateDisks requires each extra disk to have an absolute path.
+// Names are filled in by applyDefaults when omitted.
+func validateDisks(disks []DiskCfg) error {
+	seen := make(map[string]int, len(disks))
+	for i, d := range disks {
+		if d.Path == "" {
+			return fmt.Errorf("settings.disks[%d]: path is required", i)
+		}
+		if !filepath.IsAbs(d.Path) {
+			return fmt.Errorf("settings.disks[%d]: path %q must be absolute", i, d.Path)
+		}
+		if d.Name == "" {
+			return fmt.Errorf("settings.disks[%d]: name is required", i)
+		}
+		if prev, ok := seen[d.Path]; ok {
+			return fmt.Errorf("settings.disks[%d]: path %q is already used by settings.disks[%d]", i, d.Path, prev)
+		}
+		seen[d.Path] = i
 	}
 	return nil
 }

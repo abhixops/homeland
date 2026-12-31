@@ -35,7 +35,7 @@
         <svg class="w-3.5 h-3.5 shrink-0 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
         </svg>
-        <span class="text-surface-500 dark:text-surface-400">Disk</span>
+        <span class="text-surface-500 dark:text-surface-400">{{if .Metrics.DiskLabel}}{{.Metrics.DiskLabel}}{{else}}Disk{{end}}</span>
         {{if .Metrics.DiskAvailable}}
         <div class="meter">
             <div class="h-full rounded-full transition-all duration-500 ease-out
@@ -47,6 +47,25 @@
         <span class="font-semibold text-surface-400">N/A</span>
         {{end}}
     </div>
+
+    {{range .Metrics.ExtraDisks}}
+    <div class="flex items-center gap-1.5 shrink-0{{if not .Available}} opacity-50{{end}}">
+        <svg class="w-3.5 h-3.5 shrink-0 {{if .Available}}text-amber-500{{else}}text-surface-400{{end}}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+        </svg>
+        <span class="text-surface-500 dark:text-surface-400">{{.Name}}</span>
+        {{if .Available}}
+        <div class="meter">
+            <div class="h-full rounded-full transition-all duration-500 ease-out
+                {{if le .Percent 80.0}}bg-homeland-500{{else if le .Percent 90.0}}bg-amber-500{{else}}bg-rose-500{{end}}"
+                style="width: {{printf "%.1f" .Percent}}%"></div>
+        </div>
+        <span class="font-semibold tabular-nums text-surface-800 dark:text-surface-100">{{.UsedFormatted}}<span class="font-normal text-surface-400 dark:text-surface-500"> / {{.TotalFormatted}}</span></span>
+        {{else}}
+        <span class="font-semibold text-surface-400">unavailable</span>
+        {{end}}
+    </div>
+    {{end}}
 
     <!-- Uptime -->
     <div class="flex items-center gap-1.5 shrink-0">
