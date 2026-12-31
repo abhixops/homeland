@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaces and Docker bind mounts still reload. An invalid file keeps the
   last good config.
 
+### Fixed
+- `card_opacity` applies to app cards only. Bookmark rows stay transparent.
+  `icon_size` no longer enlarges bookmark icons, which stay at 28px.
+
 ## [v2.2.5]
 ### Added
 - Health check options: `url` (check a different address than the link),

@@ -32,10 +32,10 @@ settings:
   #     path: /mnt/documents
   #   - name: Archive
   #     path: /mnt/archive
-  # icon_size: lg              # sm | md | lg | xl
+  # icon_size: lg              # sm | md | lg | xl; app icons only
   # icon_background: false     # hide the tile behind app and bookmark icons
   # logo_size: lg              # sm | md | lg | xl
-  # card_opacity: 15           # 0-100; lower shows more of the page background
+  # card_opacity: 15           # 0-100; app cards only
   # hide_search: true
   # hide_theme_toggle: true
   # hide_reload: true

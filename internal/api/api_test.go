@@ -638,3 +638,59 @@ groups:
 		}
 	}
 }
+
+func TestBookmarkRowsStayCompact(t *testing.T) {
+	css, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "css", "app.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(css)
+	if strings.Contains(text, "bookmark-tile") {
+		t.Error("card opacity should not style bookmark rows")
+	}
+	if strings.Contains(text, ".icon-lg .bookmark-icon") || strings.Contains(text, ".icon-xl .bookmark-icon") {
+		t.Error("icon_size should not enlarge bookmark icons")
+	}
+	if !strings.Contains(text, ".bookmark-icon {") || !strings.Contains(text, "h-7 w-7") {
+		t.Error("bookmark icons should stay at the original 28px size")
+	}
+	if !strings.Contains(text, ".icons-plain .bookmark-icon") {
+		t.Error("icon_background false should still clear the bookmark icon tile")
+	}
+
+	cfgPath := filepath.Join(t.TempDir(), "homepage.yaml")
+	yaml := `
+settings:
+  title: "Test Lab"
+  icon_size: lg
+  icon_background: false
+  card_opacity: 15
+bookmarks:
+  - name: Links
+    bookmarks:
+      - name: Docs
+        url: https://example.com
+        description: Reference
+`
+	if err := os.WriteFile(cfgPath, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := config.NewManager(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(mgr, health.NewChecker(30, 1), icons.NewFetcher(t.TempDir()), nil,
+		metrics.NewCollector(10, nil), filepath.Join("..", "..", "web", "templates"))
+	app := fiber.New()
+	h.RegisterRoutes(app)
+	status, body := get(t, app, fiber.MethodGet, "/partial/bookmarks")
+	if status != 200 {
+		t.Fatalf("status = %d", status)
+	}
+	if strings.Contains(body, "bookmark-tile") {
+		t.Error("bookmark rows should not be card tiles")
+	}
+	if !strings.Contains(body, "bookmark-icon") || !strings.Contains(body, "hover:bg-surface-200/60") {
+		t.Error("bookmark row markup changed")
+	}
+}
