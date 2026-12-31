@@ -225,13 +225,16 @@ In Docker, bind-mount those paths read-only, for example
 **Header and icons:** these settings are optional. Leaving them unset keeps
 the current layout.
 
-- `icon_size`: `sm`, `md`, `lg` or `xl` for app and bookmark icons. `lg` is
-  about 48px. Default `md`.
-- `icon_background`: `false` removes the rounded tile behind those icons.
+- `icon_size`: `sm`, `md`, `lg` or `xl` for app icons. `lg` is about 48px.
+  Default `md`. Bookmark icons stay at the original 28px so the sidebar
+  rows stay compact.
+- `icon_background`: `false` removes the rounded tile behind app and
+  bookmark icons.
 - `logo_size`: `sm`, `md`, `lg` or `xl` for the header logo. Default `md`.
-- `card_opacity`: `0`–`100`, how opaque app cards and bookmark tiles are.
-  Lower values let a background image show through. About `15` matches a
-  translucent Homepage card. Unset keeps the current card background.
+- `card_opacity`: `0`–`100`, how opaque app cards are. Bookmark rows stay
+  transparent, with only the hover highlight. Lower values let a background
+  image show through. About `15` matches a translucent card. Unset keeps
+  the current card background.
 - `hide_search`: `true` hides the search box and turns off the `/` shortcut.
 - `hide_theme_toggle` and `hide_reload`: hide those header buttons.
 - `metrics_position`: `below` (default) keeps the metrics strip under the

@@ -115,14 +115,9 @@
   .icon-sm .tile-icon { @apply h-8 w-8 p-1.5; }
   .icon-lg .tile-icon { @apply h-12 w-12 p-2; }
   .icon-xl .tile-icon { @apply h-14 w-14 p-2.5; }
+  /* Bookmark icons stay at the original 28px. icon_size only changes app cards. */
   .bookmark-icon { @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-100 dark:bg-white/[0.08]; }
   .bookmark-icon img { @apply h-4 w-4 object-contain; }
-  .icon-sm .bookmark-icon { @apply h-6 w-6; }
-  .icon-sm .bookmark-icon img { @apply h-3.5 w-3.5; }
-  .icon-lg .bookmark-icon { @apply h-9 w-9; }
-  .icon-lg .bookmark-icon img { @apply h-6 w-6; }
-  .icon-xl .bookmark-icon { @apply h-11 w-11; }
-  .icon-xl .bookmark-icon img { @apply h-7 w-7; }
   .icons-plain .tile-icon,
   .icons-plain .bookmark-icon {
     @apply bg-transparent p-0 ring-0 dark:bg-transparent;
@@ -132,18 +127,13 @@
   .header-logo-lg { height: 2.5rem; width: 2.5rem; }
   .header-logo-xl { height: 3rem; width: 3rem; }
   .has-card-opacity .tile,
-  .has-card-opacity .bookmark-tile,
   body.has-background.has-card-opacity .tile {
     background-color: rgb(255 255 255 / var(--card-alpha));
     border-color: rgb(255 255 255 / 0.08);
   }
   .dark .has-card-opacity .tile,
-  .dark .has-card-opacity .bookmark-tile,
   .dark body.has-background.has-card-opacity .tile {
     background-color: rgb(255 255 255 / var(--card-alpha));
-  }
-  .has-card-opacity .bookmark-tile {
-    @apply rounded-lg;
   }
   .metrics-header > div {
     @apply justify-end;
