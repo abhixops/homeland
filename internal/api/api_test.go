@@ -261,6 +261,86 @@ func TestSearchIsNotHiddenOnSmallScreens(t *testing.T) {
 	}
 }
 
+func TestIndexRendersEmbeds(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := testConfig + `
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    height: 24rem
+  - name: Compact
+    url: https://status.example.uk
+    height: 16rem
+    full_width: false
+`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := get(t, app, fiber.MethodPost, "/api/reload"); status != 200 {
+		t.Fatalf("reload status = %d: %s", status, body)
+	}
+
+	_, body := get(t, app, fiber.MethodGet, "/")
+	for _, want := range []string{
+		`id="embeds"`,
+		`id="sidebar-embeds"`,
+		`src="https://playing.example.uk"`,
+		`src="https://status.example.uk"`,
+		`title="Now Playing"`,
+		`title="Compact"`,
+		`loading="lazy"`,
+		`sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"`,
+		`referrerpolicy="strict-origin-when-cross-origin"`,
+		`style="height: 24rem"`,
+		`style="height: 16rem"`,
+		`class="panel overflow-hidden p-0"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page missing %q", want)
+		}
+	}
+
+	embeds := body[strings.Index(body, `id="embeds"`):]
+	if strings.Contains(embeds, "hx-get") || strings.Contains(embeds, "hx-trigger") {
+		t.Fatal("full-width embeds must not be HTMX refresh targets")
+	}
+	sidebar := body[strings.Index(body, `id="sidebar-embeds"`):strings.Index(body, `id="embeds"`)]
+	if strings.Contains(sidebar, "hx-get") || strings.Contains(sidebar, "every 60s") {
+		t.Fatal("sidebar embeds must not be HTMX refresh targets")
+	}
+
+	for _, path := range []string{"/partial/grid", "/partial/bookmarks", "/partial/calendar", "/partial/metrics"} {
+		_, partial := get(t, app, fiber.MethodGet, path)
+		if strings.Contains(partial, "<iframe") {
+			t.Errorf("%s re-rendered an embed iframe", path)
+		}
+	}
+}
+
+func TestIndexOmitsEmbedsWhenUnset(t *testing.T) {
+	app, _ := newTestApp(t)
+	_, body := get(t, app, fiber.MethodGet, "/")
+	if strings.Contains(body, "<iframe") || strings.Contains(body, `id="embeds"`) {
+		t.Fatal("index rendered embeds without any configured")
+	}
+}
+
+func TestReloadRejectsInvalidEmbedURL(t *testing.T) {
+	app, cfgPath := newTestApp(t)
+	cfg := testConfig + "\nembeds:\n  - name: Bad\n    url: javascript:alert(1)\n"
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, body := get(t, app, fiber.MethodPost, "/api/reload")
+	if status != 400 || !strings.Contains(body, "http or https") {
+		t.Fatalf("reload status = %d body = %s; want 400 naming http or https", status, body)
+	}
+	_, page := get(t, app, fiber.MethodGet, "/")
+	if strings.Contains(page, "javascript:") {
+		t.Fatal("invalid embed URL was rendered after a rejected reload")
+	}
+}
+
 func TestCalendarUsesBrowserDate(t *testing.T) {
 	app, _ := newTestApp(t)
 	if _, body := get(t, app, fiber.MethodGet, "/partial/calendar?date=2031-02-14"); !strings.Contains(body, "February 2031") {

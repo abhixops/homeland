@@ -161,3 +161,14 @@ bookmarks:
         icon: hacker-news
         abbr: HN
         description: Tech news
+
+# Optional iframe panels. Only http/https URLs are allowed.
+# height defaults to 24rem. full_width defaults to true (below the app grid);
+# set full_width: false to place a panel in the sidebar.
+# embeds:
+#   - name: Now Playing
+#     url: https://playing.example.uk
+#     height: 24rem
+#   - name: Posters
+#     url: https://posters.example.uk/
+#     height: 24rem

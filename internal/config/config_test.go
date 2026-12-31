@@ -371,3 +371,64 @@ func TestLoad_RejectsBadAlertAndStatusValues(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_Embeds(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, `
+embeds:
+  - name: Now Playing
+    url: https://playing.example.uk
+    height: 24rem
+  - name: Posters
+    url: http://posters.example.uk/
+  - name: Compact
+    url: https://status.example.uk
+    height: 384
+    full_width: false
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Embeds) != 3 {
+		t.Fatalf("embeds len = %d; want 3", len(cfg.Embeds))
+	}
+	if cfg.Embeds[0].Height != "24rem" || !cfg.Embeds[0].IsFullWidth() {
+		t.Errorf("first embed = %+v; want height 24rem and full width", cfg.Embeds[0])
+	}
+	if cfg.Embeds[1].Height != "24rem" {
+		t.Errorf("default height = %q; want 24rem", cfg.Embeds[1].Height)
+	}
+	if cfg.Embeds[2].Height != "384px" || cfg.Embeds[2].IsFullWidth() {
+		t.Errorf("sidebar embed = %+v; want 384px and not full width", cfg.Embeds[2])
+	}
+}
+
+func TestLoad_RejectsBadEmbeds(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"javascript", "embeds: [{name: X, url: \"javascript:alert(1)\"}]\n", "http or https"},
+		{"data", "embeds: [{name: X, url: \"data:text/html,hi\"}]\n", "http or https"},
+		{"file", "embeds: [{name: X, url: \"file:///etc/passwd\"}]\n", "http or https"},
+		{"ftp", "embeds: [{name: X, url: \"ftp://files.example\"}]\n", "http or https"},
+		{"relative", "embeds: [{name: X, url: \"/local\"}]\n", "http or https"},
+		{"no host", "embeds: [{name: X, url: \"https://\"}]\n", "host"},
+		{"missing url", "embeds: [{name: X}]\n", "url is required"},
+		{"missing name", "embeds: [{url: \"https://ok.example\"}]\n", "name is required"},
+		{"bad height", "embeds: [{name: X, url: \"https://ok.example\", height: \"tall\"}]\n", "height"},
+		{"zero height", "embeds: [{name: X, url: \"https://ok.example\", height: \"0\"}]\n", "height"},
+		{"css expression", "embeds: [{name: X, url: \"https://ok.example\", height: \"24rem;background:red\"}]\n", "height"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeTempConfig(t, tt.yaml))
+			if err == nil {
+				t.Fatal("expected a config error")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not mention %q", err, tt.want)
+			}
+		})
+	}
+}

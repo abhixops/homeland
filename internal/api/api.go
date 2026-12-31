@@ -160,6 +160,9 @@ func (h *Handler) handleIndex(c *fiber.Ctx) error {
 		"AssetVersion":    h.AssetVersion,
 		"Bookmarks":       cfg.Bookmarks,
 		"BookmarkIconMap": h.bookmarkIcons(cfg),
+		"Embeds":          cfg.Embeds,
+		"SidebarEmbeds":   sidebarEmbeds(cfg.Embeds),
+		"FullWidthEmbeds": fullWidthEmbeds(cfg.Embeds),
 	}
 
 	// Always revalidate the page so it picks up new asset URLs after an upgrade.
@@ -305,6 +308,26 @@ func summarize(healthMap map[string]health.Result) healthSummary {
 	}
 	s.Checked = s.Up + s.Down
 	return s
+}
+
+func sidebarEmbeds(embeds []config.Embed) []config.Embed {
+	var out []config.Embed
+	for _, e := range embeds {
+		if !e.IsFullWidth() {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func fullWidthEmbeds(embeds []config.Embed) []config.Embed {
+	var out []config.Embed
+	for _, e := range embeds {
+		if e.IsFullWidth() {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // bookmarkIcons returns the icon URL for each bookmark that names an icon.
