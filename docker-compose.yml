@@ -19,9 +19,9 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       # Extra disks from settings.disks, same path as on the host
-      # - /mnt/titan:/mnt/titan:ro
-      # - /mnt/books:/mnt/books:ro
-      # - /mnt/storage:/mnt/storage:ro
+      # - /mnt/media:/mnt/media:ro
+      # - /mnt/documents:/mnt/documents:ro
+      # - /mnt/archive:/mnt/archive:ro
     environment:
       - TZ=UTC
       - HOST_PROC=/host/proc

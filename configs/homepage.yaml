@@ -26,12 +26,12 @@ settings:
   #   opacity: 75         # 0-100; higher shows more of the image
   # disk_label: Root      # caption of the built-in / meter; default Disk
   # disks:                # extra mounts; bind-mount each path into the container
-  #   - name: Titan
-  #     path: /mnt/titan
-  #   - name: Books
-  #     path: /mnt/books
-  #   - name: Storage
-  #     path: /mnt/storage
+  #   - name: Media
+  #     path: /mnt/media
+  #   - name: Documents
+  #     path: /mnt/documents
+  #   - name: Archive
+  #     path: /mnt/archive
 
 groups:
   - name: Media

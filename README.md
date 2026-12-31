@@ -206,16 +206,16 @@ root meter is not shown twice. An omitted `name` uses the last path segment.
 settings:
   disk_label: Root
   disks:
-    - name: Titan
-      path: /mnt/titan
-    - name: Books
-      path: /mnt/books
-    - name: Storage
-      path: /mnt/storage
+    - name: Media
+      path: /mnt/media
+    - name: Documents
+      path: /mnt/documents
+    - name: Archive
+      path: /mnt/archive
 ```
 
 In Docker, bind-mount those paths read-only, for example
-`- /mnt/titan:/mnt/titan:ro`.
+`- /mnt/media:/mnt/media:ro`.
 
 ---
 

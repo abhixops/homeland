@@ -603,11 +603,11 @@ func TestLoad_Disks(t *testing.T) {
 settings:
   disk_label: Root
   disks:
-    - name: Titan
-      path: /mnt/titan
-    - path: /mnt/books
-    - name: Storage
-      path: /mnt/storage/
+    - name: Media
+      path: /mnt/media
+    - path: /mnt/documents
+    - name: Archive
+      path: /mnt/archive/
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -618,11 +618,11 @@ settings:
 	if len(cfg.Settings.Disks) != 3 {
 		t.Fatalf("disks len = %d; want 3", len(cfg.Settings.Disks))
 	}
-	if cfg.Settings.Disks[1].Name != "books" {
-		t.Errorf("default name = %q; want books", cfg.Settings.Disks[1].Name)
+	if cfg.Settings.Disks[1].Name != "documents" {
+		t.Errorf("default name = %q; want documents", cfg.Settings.Disks[1].Name)
 	}
-	if cfg.Settings.Disks[2].Path != "/mnt/storage" {
-		t.Errorf("cleaned path = %q; want /mnt/storage", cfg.Settings.Disks[2].Path)
+	if cfg.Settings.Disks[2].Path != "/mnt/archive" {
+		t.Errorf("cleaned path = %q; want /mnt/archive", cfg.Settings.Disks[2].Path)
 	}
 }
 
@@ -632,8 +632,8 @@ func TestLoad_RejectsBadDisks(t *testing.T) {
 		yaml string
 		want string
 	}{
-		{"relative", "settings:\n  disks:\n    - name: Titan\n      path: mnt/titan\n", "absolute"},
-		{"missing path", "settings:\n  disks:\n    - name: Titan\n", "path is required"},
+		{"relative", "settings:\n  disks:\n    - name: Media\n      path: mnt/media\n", "absolute"},
+		{"missing path", "settings:\n  disks:\n    - name: Media\n", "path is required"},
 		{"duplicate", "settings:\n  disks:\n    - name: A\n      path: /mnt/a\n    - name: B\n      path: /mnt/a\n", "already used"},
 	}
 	for _, tt := range tests {
